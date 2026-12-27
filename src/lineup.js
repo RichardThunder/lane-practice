@@ -36,7 +36,7 @@ export async function readLineup(files){
 export function exportPack(list,draft){
  const units=list.map(({name,yaw,file,stats,kit,growth,attributes})=>({
   name,model:file?.name,yaw,stats,growth,attributes,
-  skills:kit.map(({id,name,mp,cd,power,range,radius,levels,charges})=>({id,name,charges,mp,cd:cd||undefined,power,range:range||undefined,radius:radius||undefined,levels}))
+  skills:kit.map(({id,name,mp,cd,power,range,radius,levels,charges,castPoint,hpCost})=>({id,name,charges,castPoint,hpCost,mp,cd:cd||undefined,power,range:range||undefined,radius:radius||undefined,levels}))
  }))
  return {units,lineup:draft.slice()}
 }

@@ -4,7 +4,7 @@ export const cost=(s,level)=>s.levels?.[level-1]?.mp??Math.round(s.mp*(1+.08*(le
 export const cooldown=(s,level)=>s.levels?.[level-1]?.cd??s.cd*(1-.055*(level-1))
 export function skillAt(u,i){
  const s=u.kit[i],settings=s?.levels?.[u.ranks[i]-1]
- return settings?{...s,range:settings.range??s.range,radius:settings.radius??s.radius}:s
+ return settings?{...s,castPoint:settings.castPoint??s.castPoint,hpCost:settings.hpCost??s.hpCost,range:settings.range??s.range,radius:settings.radius??s.radius}:s
 }
 export const passiveRadius=(u,id)=>skillAt(u,u.kit.findIndex(s=>s.id===id))?.radius||0
 export function available(u,i){
@@ -36,7 +36,7 @@ export const disabled=u=>has(u,'stun')||has(u,'taunt')
 export const structures=u=>u.building||u.kind==='ward'||u.kind==='mine'
 export const spellEnemy=(u,v)=>v.team!==u.team&&v.hp>0&&!structures(v)
 const blockedByRoot=['jump','blink','swap','rush','restore']
-export function cast(g,u,i,p,gear=null){
+export function cast(g,u,i,p,gear=null,releasing=false){
  const s=gear?lookup(gear.active):skillAt(u,i), r=gear?1:u.ranks[i], id=s.id
  const error=m=>{if(u===g.me)g.note(m);return false}
  if(!u.hp||disabled(u))return false
@@ -46,6 +46,7 @@ export function cast(g,u,i,p,gear=null){
  if(has(u,'root')&&blockedByRoot.includes(id))return error('定身中，无法位移')
  if((gear?u.bag[i].cd>0:!available(u,i))&&!g.freeFor(u))return error('冷却中')
  if(u.mp<cost(s,r)&&!gear&&!g.freeFor(u))return error('法力不足')
+ if(!gear&&!g.freeFor(u)&&u.hp<=(s.hpCost||0))return error('生命不足，无法施放')
  const aim=pos(p||u)
  let target
  if(s.aim==='unit'){
@@ -55,7 +56,7 @@ export function cast(g,u,i,p,gear=null){
   if(target.fx.immune)return error('目标处于法术免疫状态')
   if(['swap','pull'].includes(id)&&target.kind==='boss')return error('大型野怪不可移动')
   if(dist(u,target)>s.range+target.r){
-   if(!u.player||u.auto||gear||u.fx.root)return error('目标超出施法距离')
+   if(releasing||!u.player||u.auto||gear||u.fx.root)return error('目标超出施法距离')
    g.cancelAction(u);u.approach={i,target};u.recall=0;u.destination=null;u.order=null;g.queue=[]
    return true
   }
@@ -63,12 +64,19 @@ export function cast(g,u,i,p,gear=null){
  let a=pos(u),b=bounded(towards(a,aim,s.aim==='line'?s.range:Math.min(s.range,dist(a,aim))))
  if(s.aim==='line'&&dist(a,aim)<.1)b=pt(a.x+Math.sin(u.angle)*s.range,a.z+Math.cos(u.angle)*s.range)
  if(s.aim!=='self')u.angle=Math.atan2(b.x-a.x,b.z-a.z)
+ if(!gear&&!releasing&&s.castPoint>0){
+  g.cancelAction(u);u.recall=0;u.destination=null
+  u.channel={preparing:true,name:s.name+' · 准备',color:icons[s.icon],duration:s.castPoint,left:s.castPoint,end:target||aim,
+   broken:()=>u.kit[i]?.id!==id||!!(target&&(!target.hp||target.fx.immune||!g.sees(u.team,target))),
+   release:()=>cast(g,u,i,target||aim,null,true)}
+  return true
+ }
  if(!g.freeFor(u)){
   if(gear)u.bag[i].cd=s.cd*1.35
   else {
    if(s.charges>1)u.spent[i]++
    if(!u.cd[i])u.cd[i]=cooldown(s,r)
-   u.mp-=cost(s,r)
+   u.mp-=cost(s,r);u.hp-=s.hpCost||0
   }
  }
  g.cancelAction(u)

@@ -155,10 +155,14 @@ export class View{
    if(u.channel){
     const ch=u.channel,[ax,ay]=this.screen(u,1.45),[bx,by]=this.screen(ch.end,1.45)
     this.ring(u,2.2,ch.color,1.7,ch.color+'33')
+    if(ch.preparing){
+     this.ring(u,2.2*ch.left/ch.duration,'#fff7c5',2.2)
+    }else{
     line(c,ax,ay,bx,by,ch.color,5)
     line(c,ax,ay,bx,by,'#ffffff',1.4)
     const p=(t*2)%1
     circle(c,bx+(ax-bx)*p,by+(ay-by)*p,3.2,'#ffffff',ch.color,1)
+    }
    }
    if(u===me&&me.approach){
     const target=me.approach.target

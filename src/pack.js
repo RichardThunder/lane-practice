@@ -4,7 +4,7 @@ const cleanName=value=>typeof value==='string'&&/^[\p{L}\p{N} _·.-]{1,54}$/u.te
 export const bonusLimits={str:[0,60],agi:[0,60],int:[0,60],strGain:[0,6],agiGain:[0,6],intGain:[0,6]}
 export const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3],attackPoint:[0,1.5],projectileSpeed:[5,90]}
 export const growthLimits={hp:[0,400],mana:[0,300],attack:[0,45],armor:[0,4]}
-export const spellLimits={mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
+export const spellLimits={castPoint:[0,5],hpCost:[0,5000],mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
 export function numeric(source,limits){
  let data={}
  if(!source)return data
@@ -27,6 +27,7 @@ export function ability(input){
  if(typeof input==='string')return skill
  if(input.name!=null&&!cleanName(input.name))throw Error('技能名称包含不支持的字符')
  const values=numeric(input,spellLimits)
+ if(skill.aim==='passive'){delete values.castPoint;delete values.hpCost}
  if(input.charges!=null){
   if(skill.aim==='passive'||!Number.isInteger(input.charges)||input.charges<1||input.charges>5)throw Error('主动技能可储存 1 至 5 次')
   values.charges=input.charges
@@ -40,6 +41,7 @@ export function ability(input){
   levels=input.levels.map(t=>{
    if(!t||typeof t!=='object'||Array.isArray(t))throw Error('技能等级参数格式有误')
    const n=numeric(t,spellLimits)
+   if(skill.aim==='passive'){delete n.castPoint;delete n.hpCost}
    if(!skill.range)delete n.range
    if(!skill.radius)delete n.radius
    if(['revive','evade','reflect'].includes(skill.id)&&n.power>95)throw Error('百分比技能的等级值不能超过 95')

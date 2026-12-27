@@ -6,7 +6,7 @@ import {cost,power,cooldown,skillAt,available,passive} from './spells.js'
 
 const fields={...names,strGain:'力量成长',agiGain:'敏捷成长',intGain:'智力成长',
  hp:'生命',mana:'法力',attack:'攻击',armor:'护甲',period:'攻击间隔',speed:'移动速度',
- attackPoint:'攻击前摇',projectileSpeed:'弹道速度',range:'射程',mp:'法力消耗',power:'基础值',cd:'冷却秒数',radius:'半径',charges:'充能上限'}
+ attackPoint:'攻击前摇',projectileSpeed:'弹道速度',range:'射程',mp:'法力消耗',power:'基础值',cd:'冷却秒数',radius:'半径',charges:'充能上限',castPoint:'前摇秒数',hpCost:'生命消耗'}
 const fmt=x=>Number(x.toFixed(2))
 const percent=x=>fmt(x*100)+'%'
 const pair=(label,value)=>'<div><span>'+label+'</span><b>'+value+'</b></div>'
@@ -24,7 +24,7 @@ export function beginTraining(roster,lane,kit){
 }
 function parsedSkill(s){
  return ability({id:s.id,name:s.name,mp:s.mp,power:s.power,cd:s.cd||undefined,
-  range:s.range||undefined,radius:s.radius||undefined,charges:s.charges,levels:s.levels})
+  range:s.range||undefined,radius:s.radius||undefined,charges:s.charges,castPoint:s.castPoint,hpCost:s.hpCost,levels:s.levels})
 }
 export function commitTraining(roster,session){
  const {index,seat,unit}=session
@@ -81,8 +81,9 @@ function abilityPage(session){
    return input('rank.'+r+'.'+k,k,Number(values[k].toFixed(4)),limits,k==='range'?'施法距离':fields[k])
   }).join('')+'</div>'
  }).join('')
+ const timing=active?'<details class="timing"><summary>施法前摇与生命消耗</summary>'+Array.from({length:i===3?3:4},(_,r)=>'<div class="rankRow"><strong>'+(r+1)+' 级</strong>'+['castPoint','hpCost'].map(k=>input('rank.'+r+'.'+k,k,s.levels?.[r]?.[k]??s[k]??0,spellLimits[k])).join('')+'</div>').join('')+'<p>前摇完成后扣费并进入冷却。被打断不会消耗资源。生命不足时无法施放。</p></details>':''
  return '<div class="mechanism"><label><span>技能机制</span><select data-field="skill">'+skills.map(t=>opt(t.id,t.name+(t.aim==='passive'?' · 被动':''),s.id)).join('')+'</select></label>'+
- (active?input('charges','charges',s.charges??1,[1,5]):'')+'<p>'+s.desc+'</p></div>'+rows+
+ (active?input('charges','charges',s.charges??1,[1,5]):'')+'<p>'+s.desc+'</p></div>'+timing+rows+
  '<p>选中其他位置已有的技能会交换顺序。'+(active?'多次充能共用一个计时器，每次冷却恢复一层。':'被动技能自动生效。')+'</p>'
 }
 export function trainingForm(session,button,art){
@@ -98,6 +99,6 @@ export function currentSheet(u,button,art){
  '<div class="liveSpells">'+u.kit.map((_,i)=>{
   const s=skillAt(u,i),r=u.ranks[i],stock=s.charges>1?'　剩余 '+available(u,i)+' / '+s.charges:''
   return '<div>'+art(s.icon)+'<div><b>'+keys[i]+'　'+s.name+'　'+r+' 级'+stock+'</b><p>'+s.desc+'</p><small>'+
-  [s.power?'基础值 '+power(s,r):'',s.cd?'冷却 '+fmt(cooldown(s,r))+' 秒':'',s.mp||cost(s,r)?'消耗 '+cost(s,r):'',s.range?'距离 '+s.range:'',s.radius?'半径 '+s.radius:''].filter(Boolean).join('　')+'</small></div></div>'
+  [s.castPoint?'前摇 '+s.castPoint+' 秒':'',s.hpCost?'生命消耗 '+s.hpCost:'',s.power?'基础值 '+power(s,r):'',s.cd?'冷却 '+fmt(cooldown(s,r))+' 秒':'',s.mp||cost(s,r)?'消耗 '+cost(s,r):'',s.range?'距离 '+s.range:'',s.radius?'半径 '+s.radius:''].filter(Boolean).join('　')+'</small></div></div>'
  }).join('')+'</div><div class="row">'+button('selfedit','编辑训练单位')+button('close','继续对局',true)+'</div>'
 }
