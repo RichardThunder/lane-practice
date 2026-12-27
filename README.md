@@ -1,6 +1,6 @@
 # 三路演练场
 
-[在线开局](https://richardthunder.github.io/lane-practice/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
+[在线开局（仅所有者）](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
 
 在浏览器里进行 5v5 三路推塔练习。你操控一台训练单位，其他九个位置由电脑接管。所有模型都是通用训练用具，项目不包含商业游戏英雄、贴图或原版数据。无联机、无账号。推荐使用支持 WebGL 2 的桌面浏览器。下载版可直接双击打开。
 
