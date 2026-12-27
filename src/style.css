@@ -381,3 +381,45 @@ dialog.editor{width:min(930px,96vw);max-height:94dvh;padding-block:17px!importan
 .audition.playing{background:#234a53;border-color:#82f4e2}
 .soundGrid+h3,.soundHead+h3{font-size:14px;color:#dfbf87}
 @media(max-width:710px){.soundGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+#hud #dragBox{position:fixed;border:1px solid #b6fc86;box-shadow:0 0 3px #091708e3;background:#9ffa7f24;pointer-events:none}
+#squad{position:absolute;top:80rem;right:20rem;padding:10px;min-width:245px;color:#e0edf4}
+#squad div{display:flex;justify-content:space-between;align-items:center;padding:0 3px 7px}
+#squad b{font-size:14px;color:var(--gold)}
+#squad small{font-size:12px}
+#squad nav{display:flex;gap:3px}
+#squad button{padding:6px 7px;background:#273b4f;border:1px solid #47586a;border-radius:4px;gap:4px;font-size:13px}
+#squad button[aria-pressed=true]{color:#e2ffca;background:#365940;border-color:#acdb8a}
+#squad button:last-child{color:var(--gold)}
+#squad kbd{font-size:11px;padding:2px}
+.touch #squad{top:47px;right:auto;left:50%;transform:translateX(-50%);padding:4px;min-width:0;width:max-content}
+.touch #squad div{padding:0 4px 3px}
+.touch #squad b,.touch #squad small{font-size:11px}
+.touch #squad button{width:42px;height:34px;font-size:12px;padding:0}
+.touch #hud.withSquad #toast{top:113px}
+.touch #hud.withSquad.aiming #squad{display:none}
+.touch #hud.withSquad.aiming #toast{top:49px}
+@media(max-width:620px),(max-height:340px){
+ .touch #squad button{width:38px;height:31px}
+ .touch #squad div{display:none}
+ .touch #hud.withSquad #toast{top:86px}
+}
+/* Keep the lane in the middle free of buttons on handsets. */
+@media(max-height:490px){
+ .touch #squad{left:var(--l);top:calc(var(--t) + var(--map) + 14px);transform:none}
+ .touch #squad nav{display:grid;grid-template-columns:repeat(3,1fr)}
+ .touch #squad button{width:47px;height:32px}
+ .touch #squad div{display:none}
+ .touch #squad button:first-child{grid-column:span 2;width:100%}
+ .touch #hud.withSquad #toast{top:calc(var(--t) + 44px)}
+}
+@media(max-height:365px),(max-height:490px) and (max-width:770px){
+ .touch #squad{top:calc(var(--t) + var(--map) + 10px);left:calc(var(--l) + 34px)}
+ .touch #squad button{width:36px;height:31px}
+ .touch #lock{z-index:1}
+}
+@media(max-height:305px){
+ .touch #squad{left:50%;transform:translateX(-50%);top:47px}
+ .touch #squad nav{display:flex}
+ .touch #squad button:first-child{width:36px}
+}

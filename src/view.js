@@ -99,12 +99,13 @@ export class View{
   c.save();c.globalCompositeOperation='lighter';c.fillStyle=grad;c.fillRect(x-rad,y-rad,rad*2,rad*2);c.restore()
  }
  draw(g,dt,t,hover,aim,mouse){
-  let me=g.me,lead=me.lane===1?Math.min(7,this.w/this.scale*.31)*Math.max(0,1-g.t/3):0
+  const selected=g.control.selected,leader=aim?g.me:selected[0]
+  let me=g.me,lead=leader===me&&me.lane===1?Math.min(7,this.w/this.scale*.31)*Math.max(0,1-g.t/3):0
   if(this.follow){
    let a=clamp(dt*9,0,1)
    if(!g.t)a=1
-   this.at.x+=(me.x+lead-this.at.x)*a
-   this.at.z+=(me.z+2.6-lead*.75-this.at.z)*a
+   this.at.x+=(leader.x+lead-this.at.x)*a
+   this.at.z+=(leader.z+2.6-lead*.75-this.at.z)*a
   }
   let {x,z}=this.at
   this.cam.position.set(x,80*sin,z+80*cos);this.cam.lookAt(x,0,z)
@@ -132,8 +133,10 @@ export class View{
   this.fog.update(g)
   const [fx,fz]=this.screen(pt(-92.5,-92.5))
   c.drawImage(this.fog.off,fx,fz,184*this.scale,184*sin*this.scale)
-  if(g.queue.length){
-   const list=[me,me.order?.p,...g.queue.map(o=>o.p)].filter(Boolean)
+  for(const u of selected){
+   const queue=g.control.queue(u)
+   if(!queue.length&&!(u.manual&&u.order?.mode==='move'))continue
+   const list=[u,u.order?.p,...queue.map(o=>o.p)].filter(Boolean)
    c.save();c.setLineDash([5,7])
    for(let i=1;i<list.length;i++){
     const [x,y]=this.screen(list[i-1]),[xx,yy]=this.screen(list[i])
@@ -162,10 +165,15 @@ export class View{
     this.ring(target,target.r+.52,'#ffb34e',2)
     this.ring(u,skillAt(u,me.approach.i).range,'#87deff9c',1)
    }
-   if(u===me){
+   if(u===me&&selected.includes(u)){
     this.ring(u,1.62,'#101a14aa',4);this.ring(u,1.62,'#adff78',2.2)
    }
-   if(u===hover||me.order?.target===u){
+   if(u.owner===me&&['summon','clone'].includes(u.kind)){
+    const chosen=selected.includes(u)
+    this.ring(u,u.r+.45,'#071727db',chosen?4:2)
+    this.ring(u,u.r+.45,chosen?'#b0ff76':'#74d4f0',chosen?2.5:1)
+   }
+   if(u===hover||selected.some(v=>v.order?.target===u)){
     this.ring(u,u.r+.25,color,2.5)
     if(u.building&&u.atk)this.ring(u,u.range,color+'a6',1.5,color+'13')
    }
@@ -220,6 +228,10 @@ export class View{
    c.fillStyle='#10191e';c.fillRect(x-1.5,y-1.5,w+3,h+(u.kit?8:3))
    c.fillStyle=u.player?'#87ec55':u.team===0?'#52cfff':u.team===1?'#ff564a':'#ffb72e'
    c.fillRect(x,y,w*u.hp/u.max,h)
+   if(u.owner===me&&(u.kind==='summon'||u.kind==='clone')){
+    c.fillStyle='#092338';c.fillRect(x-1,y+h+1,w+2,4)
+    c.fillStyle='#fed882';c.fillRect(x,y+h+2,w*clamp(u.life/(u.kind==='summon'?25:16),0,1),2)
+   }
    if(u.elite){
     c.strokeStyle='#ffdb75';c.lineWidth=1.25;c.strokeRect(x-1,y-1,w+2,h+2)
    }

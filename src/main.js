@@ -1,3 +1,4 @@
+import {companion,dragSelection,updateSquad} from './control.js'
 import {Sound,soundMenu} from './sound.js'
 import {installTouch,usingTouch,touchGuide} from './touch.js'
 import {Match,expTo,label,recipe,validRank} from './game.js'
@@ -53,7 +54,7 @@ async function applyModel(){
 const $=id=>document.getElementById(id)
 let g=new Match(),view,started=false,paused='',aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
 const dlg=$('modal')
-let touch=null,edit=null
+let touch=null,edit=null,clearDrag=null
 const rotation=$('rotate')
 const portrait=()=>innerHeight>=innerWidth&&(usingTouch||innerWidth<=600)
 function orient(){
@@ -83,6 +84,7 @@ function notice(s){
 const statuses={stun:'眩晕',root:'定身',silence:'沉默',slow:'减速',mark:'破甲',taunt:'嘲讽',disarm:'缴械',poison:'中毒',speed:'加速',haste:'攻速',shield:'护盾',veil:'隐身',immune:'法术免疫',reflect:'反伤',rage:'强攻',focus:'强化'}
 function hud(){
  let u=g.me
+ updateSquad(g)
  if(touch){
   $('trainingHint').hidden=started||aim!==-1
   $('abort').hidden=aim<0
@@ -153,7 +155,7 @@ function restart(next){
  view.reset();$('powers').dataset.sig='';hud()
 }
 function modal(name){
- sound.quiet();touch?.reset()
+ clearDrag?.();sound.quiet();touch?.reset()
  hideTip();buttons.clear();aim=-1;paused=name
  let u=g.me,title='',body='',scroll=dlg.scrollTop
  if(name==='pause'){
@@ -173,7 +175,7 @@ function modal(name){
   body=drawLineup({...roster,lane:opts.lane},menuButton)
  }else if(name==='guide'){
   title='操作指南'
-  body=usingTouch?touchGuide+menuButton('close','返回战场',true):'<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。普攻出手之前移动或按 S 可取消攻击，出手后弹道继续飞行。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。单位目标超出射程时会自动靠近，丢失视野后停止追击。引导期间移动或施放另一技能会中断。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
+  body=usingTouch?touchGuide+menuButton('close','返回战场',true):'<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。普攻出手之前移动或按 S 可取消攻击，出手后弹道继续飞行。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。单位目标超出射程时会自动靠近，丢失视野后停止追击。引导期间移动或施放另一技能会中断。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">单位控制</b>　携带「召集」或「镜像」后可左键点选或拖框选择，Shift 可加选。Z 选择本体，X 轮换随从，Shift + X 选中全部随从，C 全选，V 召回并恢复跟随。右键移动、集火，Shift 追加指令，S 原地停止。技能、回城和物品由本体使用。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
  }else if(name==='shop'){
   title='战场商店　·　'+Math.floor(u.gold)+' 金'
   body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small>'+(usingTouch?'<small>'+a.desc+'</small>':'')+'</strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
@@ -197,6 +199,12 @@ function modal(name){
 function action(cmd){
  let [op,param]=cmd.split('-'),n=Number(param),u=g.me
  switch(op){
+ case 'select':{
+  if(!g.control.pets().length)break
+  if(param==='auto')g.control.rally()
+  else if(!g.control.pick(param))break
+  view.follow=true;aim=-1;mode='move';break
+ }
  case 'stop':g.command(u,null,'hold');aim=-1;break
  case 'abort':aim=-1;toastTime=0;break
  case 'free':g.free=!g.free;modal('pause');break
@@ -266,7 +274,7 @@ function select(e){
  const p=view.world(e.clientX,e.clientY)
  let best=null,score=1.5
  for(let v of g.units){
-  if(v===g.me||!v.hp||!g.sees(0,v))continue
+  if(!v.hp||!g.sees(0,v)||v===g.me&&g.control.selected.includes(v))continue
   const height=v.building?4.6:v.kit?2.7:1.45
   const delta=Math.hypot(v.x-p.x,Math.max(0,p.z-v.z,v.z-p.z-height))/(v.r+.32)
   const priority=delta+(v.team===0?.28:0)+(v.kit?0:.12)
@@ -329,7 +337,14 @@ function events(){
     else if(aim<4?cast(g,u,aim,pointSkill(u.kit[aim],p,v)):g.use(u,aim-4,p))started=true
    }
    aim=-1
-  }else {started=true;let v=select(e);g.command(p,v,mode,e.shiftKey);mode='move';sound.play('move',.22)}
+  }else {
+   const v=select(e)
+   if(e.button===0&&mode==='move'&&(v===u||companion(g,v))){
+    if(g.control.pick(v,e.shiftKey))view.follow=true
+   }else{
+    started=true;g.command(p,v,mode,e.shiftKey);mode='move';sound.play('move',.22)
+   }
+  }
   $('toast').style.display='none'
   hud()
  }
@@ -340,7 +355,7 @@ function events(){
    setAim:i=>{aim=i;hud()},getAim:()=>aim,
    fire:(i,p)=>{if(cast(g,g.me,i,p))started=true}
   })
- }else $('scene').addEventListener('pointerdown',field)
+ }else clearDrag=dragSelection($('scene'),()=>g,view,field,()=>!paused&&aim<0&&mode==='move'&&!portrait(),()=>{view.follow=true;hud()})
  $('scene').addEventListener('wheel',e=>{view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.001),.72,1.65);view.project()})
  if(!usingTouch)$('mini').addEventListener('pointerdown',e=>{
   let r=$('mini').getBoundingClientRect(),p=pt((e.clientX-r.left)/r.width*160-80,(e.clientY-r.top)/r.height*160-80)
@@ -357,6 +372,9 @@ function events(){
   enable()
   if(paused){if(k==='ESCAPE'||k==='P'&&paused==='shop'||k==='TAB'&&paused==='board')close();return}
   let u=g.me,i=keys.indexOf(k),p=view.world(cursor.x,cursor.z)
+  if(['Z','X','C','V'].includes(k)&&!e.ctrlKey){
+   action('select-'+({Z:'main',X:e.shiftKey?'pets':'next',C:'all',V:'auto'})[k]);return
+  }
   if(k==='ESCAPE'){if(aim>=0||mode==='attack'){aim=-1;mode='move';toastTime=0}else modal('pause');return}
   if(i!==-1){
    e.preventDefault()

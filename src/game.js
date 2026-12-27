@@ -1,3 +1,4 @@
+import {Control} from './control.js'
 import {positionInfo} from './lineup.js'
 import {visibleFrom} from './sight.js'
 import {pt,pos,distance as d,bounded,towards,clamp,closest,blue,red,paths,along,towers,rocks,camps,shrines,items,lookup,defaults,lanes,initial} from './data.js'
@@ -52,6 +53,7 @@ export class Match{
    }
   }
   this.bots=this.teams.flat()
+  this.control=new Control(this)
   this.spawn(true);this.jungle();this.vision()
  }
  random(){this.seed=(1664525*this.seed+1013904223)>>>0;return this.seed/4294967296}
@@ -284,42 +286,9 @@ export class Match{
   for(let b of this.buildings)if(!b.team&&b.hp)buff(b,'fortified',5)
   this.note('己方建筑无敌 5 秒');this.fortifyCD=this.freeFor(this.me)?0:115;return true
  }
- steer(dir){
-  const u=this.me
-  if(!dir||!u.hp){
-   if(u.order?.mode==='steer')u.order=null
-   return
-  }
-  if(u.order?.mode!=='steer'||u.channel||u.approach){
-   this.cancelAction(u);this.queue=[];u.recall=0;u.destination=null;u.focus=null
-  }
-  u.order={mode:'steer',dir}
- }
- strike(){
-  const u=this.me
-  if(!u.hp)return false
-  const enemy=v=>v.team!==u.team&&this.sees(u.team,v)&&!this.locked(v)
-  const target=this.nearest(u,u.range+1,v=>v.kit&&enemy(v))||
-   this.nearest(u,Math.max(12,u.range+2),enemy)
-  if(!target)return false
-  this.command(target,target)
-  return true
- }
- command(p,target,mode='move',append=false){
-  const u=this.me
-  if(!u.hp)return
-  if(target&&target.team===0&&(!target.creep||target.hp>target.max*.5))target=null
-  if(target&&this.locked(target)){this.note('请先摧毁本路外层防御塔和兵营');return}
-  const instruction={p:this.open(p,u.r),mode,target}
-  if(append&&(u.order||u.recall||u.channel||u.approach)&&u.order?.mode!=='hold'){
-   if(this.queue.length>=12){this.note('指令队列已满');return}
-   this.queue.push(instruction)
-  }else{
-   if(!u.windup||u.windup.target!==target)this.cancelAction(u)
-   this.queue=[];u.order=instruction;u.focus=null;u.recall=0;u.destination=null
-  }
-  this.emit('marker',target||p,p,target?'#ff8464':'#91ffc1',1.05,.55)
- }
+ steer(dir){this.control.steer(dir)}
+ strike(){return this.control.strike()}
+ command(p,target,mode='move',append=false){return this.control.issue(p,target,mode,append)}
  back(){
   if(this.me.hp&&!disabled(this.me)){this.cancelAction(this.me);this.queue=[];this.me.destination=null;this.me.recall=3;this.me.order=null;this.me.focus=null}
  }
@@ -436,7 +405,10 @@ export class Match{
    }
    return
   }
-  if(!u.order&&u.player&&this.queue.length)u.order=this.queue.shift()
+  if(!u.order&&(u.player||u.manual)){
+   const queue=this.control.queue(u)
+   if(queue.length)u.order=queue.shift()
+  }
   let o=u.order
   if(o?.target&&(!o.target.hp||!this.sees(0,o.target)||o.target.team===0&&o.target.hp>o.target.max*.5))u.order=o=null
   if(o?.target){this.attack(u,o.target,dt);return}
@@ -509,6 +481,13 @@ export class Match{
   }
   if(u.fx.stun)return
   if(u.fx.taunt?.src.hp){this.attack(u,u.fx.taunt.src,dt);return}
+  if(u.owner===this.me&&(u.kind==='summon'||u.kind==='clone')){
+   if(u.manual){this.player(u,dt);return}
+   if(u.returning){
+    if(u.owner.hp&&d(u,u.owner)>3){this.walk(u,u.owner,dt);return}
+    u.returning=false
+   }
+  }
   if(u.kit){
    if(u.auto)this.bot(u,dt);else this.player(u,dt)
    return
@@ -536,7 +515,7 @@ export class Match{
   }
   if(u.focus)this.attack(u,u.focus,dt)
   else if(u.creep)this.laneMove(u,dt)
-  else if(!fort(u)&&u.owner&&d(u,u.owner)>3)this.walk(u,u.owner,dt)
+  else if(!fort(u)&&u.owner?.hp&&d(u,u.owner)>3)this.walk(u,u.owner,dt)
  }
  step(dt){
   if(this.winner!==null)return
@@ -589,6 +568,7 @@ export class Match{
     else Object.assign(u,this.open(towards(v,u,delta+(r-delta)*(fort(v)?.82:.34)),u.r))
    }
   }
+  if(this.control.selected.some(u=>!u.hp))this.control.refresh()
   if(tenth)this.units=this.units.filter(v=>v.hp||v.kit||v.building)
  }
 }
