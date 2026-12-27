@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#0a1722">
+<title>三路演练场 · 5v5</title><style>/*STYLE*/</style></head><body>
+<canvas id="scene"></canvas><canvas id="overlay"></canvas><div id="vignette"></div>
+<div id="hud">
+ <div id="brand" class="pane"><span data-icon="crest"></span><b>三路演练场</b><small id="version"></small></div>
+ <div id="score"><div id="blue"></div><strong id="aScore">0</strong><div class="time"><i id="sun" data-icon="sun"></i><b id="time">00:00</b></div><strong id="bScore">0</strong><div id="red"></div></div>
+ <div id="top" class="pane"><button data-do="board" title="战绩 Tab" id="kda"></button><button data-do="guide" title="操作指南" data-icon="help"></button><button data-do="sound" id="sound" title="音效"></button><button data-do="pause" title="暂停 Esc" data-icon="pause"></button></div>
+ <div id="guidebar"><b><i data-icon="flag"></i><span id="task">推进兵线，摧毁敌方核心</span></b><div id="tips"><kbd>右键</kbd> 移动 / 攻击　 <kbd>Q W E R</kbd> 施法</div></div>
+ <div id="toast"></div>
+ <div id="dead" class="pane"></div>
+ <div id="mapWrap" class="pane"><canvas id="mini" width="320" height="320"></canvas><button data-do="lock" id="lock" title="视角跟随 · 空格"></button></div>
+ <div id="bottom" class="pane">
+  <div id="info"><div class="medal"><i data-icon="helm"></i><b id="level">6</b></div>
+   <div id="stats"></div>
+  </div>
+  <div id="powers"><div id="skills"></div><div class="bar"><span id="hp"></span><b id="hpNum"></b></div><div class="bar mana"><span id="mp"></span><b id="mpNum"></b></div></div>
+  <div class="vertical"></div>
+  <div id="bag"></div>
+ </div>
+ <div id="actions"><button data-do="kit" class="pane"><i data-icon="book"></i>技能配置</button><button data-do="back" class="pane"><i data-icon="home"></i>回城 <kbd>B</kbd></button><button data-do="shop" id="buy"><i data-icon="coins"></i><strong id="coin">650</strong><span>商店 <kbd>P</kbd></span></button></div>
+</div>
+<div id="tip" class="pane"></div>
+<dialog id="modal" class="pane"></dialog>
+<div id="loading">正在载入三路演练场…</div>
+<script>/*GAME*/</script></body></html>
