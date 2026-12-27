@@ -370,3 +370,14 @@ dialog.editor{width:min(930px,96vw);max-height:94dvh;padding-block:17px!importan
  .touch .trainSave{background:#101f2dfc;box-shadow:0 -5px 8px #091b29a3}
  .touch .training input{scroll-margin-block:66px}
 }
+
+.soundHead label{display:flex;align-items:center;gap:10px;flex:1;min-width:180px}
+#volume{min-width:65px;flex:1;accent-color:#f6ca76;touch-action:none}
+#volText{width:46px}
+.soundGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.soundGrid .pick{justify-content:flex-start;padding:6px;font-size:13px;gap:6px}
+.soundGrid .art{width:28px;height:28px}
+.audition:after{content:"▶";font-size:10px;margin-left:auto;color:#dbbd89}
+.audition.playing{background:#234a53;border-color:#82f4e2}
+.soundGrid+h3,.soundHead+h3{font-size:14px;color:#dfbf87}
+@media(max-width:710px){.soundGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}

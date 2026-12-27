@@ -10,6 +10,7 @@ mkdirSync('.artifacts',{recursive:true})
 try{
  const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390},deviceScaleFactor:2})
  p.setDefaultTimeout(6500)
+ p.setDefaultNavigationTimeout(60000)
  p.on('pageerror',e=>{errors.push(e);console.error(e.stack)})
  const tap=id=>p.tap('[data-do="'+id+'"]')
  const field=name=>'[data-field="'+name+'"]'

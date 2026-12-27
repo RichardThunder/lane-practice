@@ -85,7 +85,7 @@ export function cast(g,u,i,p,gear=null){
  const tag=(v,key,t)=>debuff(v,key,t,u)
  const warp=(v,q)=>{Object.assign(v,g.open(q,v.r));if(v===u){v.order=null;v.focus=null}ring(v,1.5)}
  const hit=(v,d=dmg,type='magic')=>g.hurt(u,v,d,type)
- if(u===g.me||dist(u,g.me)<18)g.emit('cast',u,b,color,s.icon,.1)
+ g.cue(id,u)
  if(s.aim==='self')ring(a)
  if(target)line(a,target)
  switch(id){
@@ -102,11 +102,11 @@ export function cast(g,u,i,p,gear=null){
  case 'guard':buff(u,'shield',5,dmg);buff(u,'speed',5,.24);break
  case 'storm':
   g.emit('warn',b,b,color,radius,.65)
-  g.later(.65,()=>{ring(b);g.emit('thunder',b,b,color,1,.32);around(b,v=>{tag(v,'stun',1.5);hit(v)})})
+  g.later(.65,()=>{g.cue('thunder',u,b);ring(b);g.emit('thunder',b,b,color,1,.32);around(b,v=>{tag(v,'stun',1.5);hit(v)})})
   break
  case 'beam':
   u.channel={name:s.name,color,duration:.44,left:.44,end:b,release(){
-   line(a,b,1)
+   g.cue('discharge',u);line(a,b,1)
    for(let v of g.units)if(spellEnemy(u,v)&&dist(v,closest(v,a,b))<radius+v.r)hit(v)
   }}
   break

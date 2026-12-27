@@ -1,6 +1,6 @@
 # 三路演练场
 
-[公开在线游玩](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
+[VPS 在线游玩](https://www.richbolt.workers.dev/lane-practice/) · [备用入口](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
 
 在浏览器里进行 5v5 三路推塔练习。你操控一台训练单位，其他九个位置由电脑接管。所有模型都是通用训练用具，项目不包含商业游戏英雄、贴图或原版数据。无联机、无账号。浏览器需支持 WebGL 2，手机和平板仅限横屏。下载版可直接双击打开。
 
@@ -26,6 +26,12 @@
 | 切换无消耗 | 自由练习中按 F |
 
 点击「技能配置」可以自由搭配 50 种主动和被动机制。标准模式中重新配置会开启新局。练习模式允许随时改动，电脑训练单位会停在原地。
+
+## 战场音效
+
+打开暂停菜单的「音效试听」可调音量、静音或逐个试听 50 种技能与 5 种普攻相关声音。42 种主动技能在成功施放时发声。8 种被动技能跟随光环共享、开始回血、暴击、吸血、溅射、震慑、闪避和复苏触发。远程攻击发射与命中分别计时，弹道落空没有命中声。
+
+效果音使用生成的拟音素材、音高变化、噪声滤波及包络分层制作，和游戏一起离线加载。浏览器会在首次交互后启用 Web Audio。团战中优先播放玩家的动作，视野外的敌方单位不提供声音提示。
 
 ## 训练配置
 

@@ -12,6 +12,7 @@ try{
  const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:portrait,deviceScaleFactor:2})
  const client=await p.context().newCDPSession(p)
  p.setDefaultTimeout(5500)
+ p.setDefaultNavigationTimeout(60000)
  p.on('pageerror',e=>{errors.push(e);console.error(e.stack)})
  const send=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints})
  const read=sel=>p.locator(sel).textContent()

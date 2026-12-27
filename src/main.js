@@ -1,3 +1,4 @@
+import {Sound,soundMenu} from './sound.js'
 import {installTouch,usingTouch,touchGuide} from './touch.js'
 import {Match,expTo,label,recipe,validRank} from './game.js'
 import {beginTraining,commitTraining,trainingForm,changeMechanism,setField,trainingPreview,currentSheet} from './training.js'
@@ -50,7 +51,7 @@ async function applyModel(){
 }
 
 const $=id=>document.getElementById(id)
-let g=new Match(),view,started=false,paused='',sound=true,audio,aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
+let g=new Match(),view,started=false,paused='',aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
 const dlg=$('modal')
 let touch=null,edit=null
 const rotation=$('rotate')
@@ -58,7 +59,7 @@ const portrait=()=>innerHeight>=innerWidth&&(usingTouch||innerWidth<=600)
 function orient(){
  if(portrait()){
   if(!rotation.open){
-   buttons.clear();aim=-1;mode='move';touch?.reset();hideTip()
+   sound.quiet();buttons.clear();aim=-1;mode='move';touch?.reset();hideTip()
    $('rotateStatus').textContent=started?'对局已暂停，转回横屏后继续':'关闭屏幕方向锁定后旋转设备'
    rotation.showModal()
   }
@@ -73,17 +74,8 @@ const art=i=>'<i class="art" style="background-position:'+((i%4)*100/3)+'% '+(Ma
 const dom=(id,html)=>{if($(id).innerHTML!==html)$(id).innerHTML=html}
 const menuButton=(op,text,on=false)=>'<button class="pick '+(on?'chosen':'')+'" data-do="'+op+'">'+text+'</button>'
 const fill=(id,num,max)=>{$(id).style.width=clamp(num/max*100,0,100)+'%';dom(id+'Num',Math.ceil(num)+' / '+Math.round(max))}
-function beep(n,len=.1,volume=.03){
- if(!sound||!audio)return
- let o=audio.createOscillator(),a=audio.createGain(),t=audio.currentTime
- o.type='triangle';o.frequency.setValueAtTime(n,t);o.frequency.exponentialRampToValueAtTime(n*.38,t+len)
- a.gain.setValueAtTime(volume,t);a.gain.exponentialRampToValueAtTime(.0001,t+len)
- o.connect(a);a.connect(audio.destination);o.start();o.stop(t+len)
-}
-function enable(){
- if(!audio&&window.AudioContext)audio=new AudioContext()
- if(audio?.state==='suspended')audio.resume().catch(()=>{})
-}
+const sound=new Sound()
+function enable(){sound.unlock()}
 function notice(s){
  if(dlg.open){let m=$('message');if(m)m.textContent=s;return}
  $('toast').textContent=s;$('toast').style.display='block';toastTime=performance.now()+2200
@@ -99,7 +91,7 @@ function hud(){
  const castStatus=u.channel?u.channel.name+' · '+u.channel.left.toFixed(1)+' 秒':u.approach?'靠近目标 · '+u.kit[u.approach.i].name:u.recall?(u.destination?'传送':'回城')+' · '+u.recall.toFixed(1)+' 秒':''
  dom('casting',castStatus)
  $('casting').style.setProperty('--complete',100*(u.channel?1-u.channel.left/u.channel.duration:u.recall?1-u.recall/3:0)+'%')
- dom('version','v'+VERSION);dom('sound',icon(sound?'sound':'mute'))
+ dom('version','v'+VERSION);dom('sound',icon(sound.enabled?'sound':'mute'))
  dom('lock',icon('lock'));$('lock').style.color=view.follow?'#f6d28d':'#8193a1'
  dom('time',fmt(g.t));dom('sun',icon(g.night?'moon':'sun'))
  dom('aScore',''+g.score[0]);dom('bScore',''+g.score[1])
@@ -150,6 +142,7 @@ function tip(el,e){
 }
 function hideTip(){$('tip').style.display='none';document.body.append($('tip'))}
 function close(){
+ if(paused==='sounds')sound.quiet()
  loadId++
  if(g.winner!==null)return
  hideTip();dlg.close();paused='';buttons.clear();hud()
@@ -160,12 +153,15 @@ function restart(next){
  view.reset();$('powers').dataset.sig='';hud()
 }
 function modal(name){
- touch?.reset()
+ sound.quiet();touch?.reset()
  hideTip();buttons.clear();aim=-1;paused=name
  let u=g.me,title='',body='',scroll=dlg.scrollTop
  if(name==='pause'){
   title='对局设置'
-  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('sheet','当前属性')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+(g.practice?menuButton('free',g.free?'无消耗 · 开':'无消耗 · 关',g.free):'')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('sheet','当前属性')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('sounds','音效试听')+menuButton('full','全屏切换')+(g.practice?menuButton('free',g.free?'无消耗 · 开':'无消耗 · 关',g.free):'')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+ }else if(name==='sounds'){
+  title='战场音效'
+  body=soundMenu(sound,menuButton,art)
  }else if(name==='tune'){
   title='训练配置　·　'+(edit.seat<5?'我方':'敌方')+' 0'+(edit.seat%5+1)
   body=trainingForm(edit,menuButton,art)
@@ -204,7 +200,16 @@ function action(cmd){
  case 'stop':g.command(u,null,'hold');aim=-1;break
  case 'abort':aim=-1;toastTime=0;break
  case 'free':g.free=!g.free;modal('pause');break
- case 'sound':sound=!sound;break
+ case 'sounds':modal('sounds');break
+ case 'sound':sound.toggle();if(paused==='sounds')modal('sounds');break
+ case 'playcue':{
+  if(!sound.enabled){notice('请先开启音效');break}
+  if(!sound.volume){notice('请先调高音量');break}
+  sound.quiet()
+  sound.play(param,1,0,true,true)
+  dlg.querySelectorAll('.audition').forEach(el=>el.classList.toggle('playing',el.dataset.do===cmd))
+  break
+ }
  case 'lock':view.follow=!view.follow;break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{});break
  case 'selfedit':case 'tune':
@@ -281,6 +286,7 @@ function checkFields(){
 function events(){
  dlg.addEventListener('input',e=>{
   const el=e.target,k=el.dataset.field
+  if(el.id==='volume'){sound.setVolume(+el.value/100);$('volText').textContent=el.value+'%';return}
   if(!k||k==='skill'||!el.validity.valid)return
   setField(edit,k,el.value)
   if(edit.tab==='stats'){
@@ -305,7 +311,7 @@ function events(){
  dlg.addEventListener('click',e=>{if(e.target===dlg){let b=dlg.getBoundingClientRect();if(e.clientX<b.x||e.clientY<b.y||e.clientX>b.right||e.clientY>b.bottom)close()}})
  window.addEventListener('resize',()=>{touch?.reset();orient();view.resize()})
  window.addEventListener('blur',()=>{buttons.clear();touch?.reset();if(started&&!paused&&!rotation.open)modal('pause')})
- document.addEventListener('click',e=>{let el=e.target.closest('[data-do]');if(el){if(touch&&el.classList.contains('skill'))return;enable();beep(630,.055);action(el.dataset.do);el.blur()}})
+ document.addEventListener('click',e=>{let el=e.target.closest('[data-do]');if(el){if(touch&&el.classList.contains('skill'))return;enable();if(!/^(playcue|sound|cast)/.test(el.dataset.do))sound.play('tick',.18);action(el.dataset.do);el.blur()}})
  document.addEventListener('pointermove',e=>{
   if(e.pointerType==='touch'){overField=false;hover=null;return}
   cursor=pt(e.clientX,e.clientY)
@@ -323,7 +329,7 @@ function events(){
     else if(aim<4?cast(g,u,aim,pointSkill(u.kit[aim],p,v)):g.use(u,aim-4,p))started=true
    }
    aim=-1
-  }else {started=true;let v=select(e);g.command(p,v,mode,e.shiftKey);mode='move';beep(315)}
+  }else {started=true;let v=select(e);g.command(p,v,mode,e.shiftKey);mode='move';sound.play('move',.22)}
   $('toast').style.display='none'
   hud()
  }
@@ -389,7 +395,7 @@ function tick(now){
  }
  for(let e of g.events){
   if(e.type==='note')notice(e.str)
-  else if(e.type==='cast')beep(230+75*e.r,.38,.065)
+  else if(e.type==='sound'){if(!paused)sound.event(e,view)}
   else if(distance(e.a,view.at)<55&&(e.type==='marker'||g.visibleAt(e.a)))view.fx.push({...e,left:e.t})
  }
  g.events.length=0

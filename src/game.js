@@ -68,6 +68,11 @@ export class Match{
  emit(type,a,b,color,r=1,t=.45,str=''){
   if(this.events.length<350)this.events.push({type,a:pos(a),b:pos(b),color,r,t,str})
  }
+ cue(key,u,at=u,gain=1){
+  if(this.events.length>=350||!this.sees(0,u)||u.fx.veil&&u.team===1&&!this.visibleAt(u))return
+  const own=u.player||u.owner?.player
+  this.events.push({type:'sound',key,a:pos(at),gain,own,minor:!u.kit&&!own})
+ }
  note(str){this.emit('note',this.me,this.me,'',0,2,str)}
  later(t,fn){this.jobs.push({t,fn})}
  nearest(p,max,filter){
@@ -178,6 +183,13 @@ export class Match{
    }
   }
   const sources=this.teams.map(team=>team.filter(v=>v.hp&&passive(v,'aura')).map(v=>({v,r:passiveRadius(v,'aura'),amount:passive(v,'aura')})))
+  for(const team of sources)for(const {v,r} of team){
+   const shared=this.teams[v.team].some(t=>t!==v&&t.hp&&d(v,t)<=r)
+   if(shared&&!v.sharing&&this.t>0&&this.t>=(v.nextAura??0)){
+    this.cue('aura',v,v,.41);v.nextAura=this.t+6
+   }
+   v.sharing=shared
+  }
   for(const u of this.units)if(u.team!==2)u.aura=sources[u.team].reduce((n,s)=>d(u,s.v)<=s.r?Math.max(n,s.amount):n,0)
  }
  hurt(a,v,n,type='magic'){
@@ -210,7 +222,7 @@ export class Match{
    let k=v.kit.findIndex(s=>s.id==='revive')
    if(v.lifeToken||k>=0&&passive(v,'revive')&&!v.cd[k]){
     v.hp=v.max*(v.lifeToken?.65:passive(v,'revive')/100)
-    if(v.lifeToken)v.lifeToken=false;else v.cd[k]=cooldown(v.kit[k],v.ranks[k])
+    if(v.lifeToken)v.lifeToken=false;else {v.cd[k]=cooldown(v.kit[k],v.ranks[k]);this.cue('revive',v)}
     v.fx={};buff(v,'immune',2);this.emit('ring',v,v,'#ffe179',4);return
    }
    if(v.player)this.queue=[]
@@ -314,16 +326,25 @@ export class Match{
  hitTarget(u,v,damage,count,enhanced=false){
   if(!v.hp||this.winner!==null)return
   if(u.team===v.team&&v.hp>v.max*.5)return
-  if(this.random()<passive(v,'evade')/100){this.emit('text',v,v,'#fff',1,.6,'闪避');return}
+  if(this.random()<passive(v,'evade')/100){this.cue('evade',v);this.emit('text',v,v,'#fff',1,.6,'闪避');return}
   if(enhanced&&v.team!==u.team)debuff(v,'stun',.8,u)
   let dealt=this.hurt(u,v,damage,'physical')
+  if(dealt){
+   this.cue(v.building?'stone':'impact',u,v,.78)
+   if(count%3===0&&passive(u,'crit'))this.cue('crit',u,v)
+  }
   if(!u.kit||v.team===u.team||structures(v)||!dealt)return
-  const cleave=passive(u,'cleave'),bash=passive(u,'bash')
-  if(u.hp)this.heal(u,dealt*(u.vamp+passive(u,'leech')/100+(u.fx.rage?.24:0)))
-  if(v.hp&&bash&&count%4===0){debuff(v,'stun',.8,u);this.hurt(u,v,bash)}
+  const cleave=passive(u,'cleave'),bash=passive(u,'bash'),leech=passive(u,'leech')
+  if(u.hp){
+   if(leech&&u.hp<u.max)this.cue('leech',u,u,.56)
+   this.heal(u,dealt*(u.vamp+leech/100+(u.fx.rage?.24:0)))
+  }
+  if(v.hp&&bash&&count%4===0){this.cue('bash',u,v);debuff(v,'stun',.8,u);this.hurt(u,v,bash)}
   if(cleave){
    const radius=passiveRadius(u,'cleave')
-   for(let t of this.units)if(t!==v&&spellEnemy(u,t)&&d(v,t)<radius)this.hurt(u,t,damage*cleave/100,'physical')
+   let splash=0
+   for(let t of this.units)if(t!==v&&spellEnemy(u,t)&&d(v,t)<radius)splash+=this.hurt(u,t,damage*cleave/100,'physical')
+   if(splash>0)this.cue('cleave',u,v,.72)
   }
  }
  attack(u,v,dt){
@@ -360,6 +381,7 @@ export class Match{
    if(v.kit&&u.team!==v.team)for(let t of this.units)if((t.creep||t.kind==='tower')&&t.team===v.team&&d(t,u)<t.range+3){t.focus=u;t.aggro=2}
   }
   let color=u.team===0?'#6deaff':u.team===1?'#ff855a':'#ffcc72'
+  this.cue(u.building?'tower':u.range>4?'ranged':'melee',u)
   if(u.range>4)this.missiles.push({u,...pos(u),target:v,enhanced,disjoint:v.disjoint||0,speed:u.stats?.projectileSpeed??(u.building?23:21),color,r:u.building?.4:.22,count:u.hits,damage})
   else {this.hitTarget(u,v,damage,u.hits,enhanced);this.emit('slash',u,v,color,1.5,.17)}
  }
@@ -503,7 +525,7 @@ export class Match{
    const area=u.area??3.4
    if(this.nearest(u,Math.min(area,2.6),v=>spellEnemy(u,v))){
     for(let v of this.units)if(spellEnemy(u,v)&&d(u,v)<=area+v.r)this.hurt(u,v,u.atk)
-    this.emit('ring',u,u,'#ff713d',area);u.hp=0
+    this.cue('thunder',u);this.emit('ring',u,u,'#ff713d',area);u.hp=0
    }
    return
   }
@@ -547,7 +569,12 @@ export class Match{
      }
     }
     let fountain=d(u,bases[u.team])<8
-    u.hp=Math.min(u.max,u.hp+dt*(fountain?u.max*.2:u.regen+passive(u,'regen')))
+    const regen=passive(u,'regen')
+    if(regen&&u.hp<u.max&&!fountain){
+     if(!u.recovering&&this.t>=(u.nextRegen??0)){this.cue('regen',u,u,.35);u.nextRegen=this.t+8}
+     u.recovering=true
+    }else u.recovering=false
+    u.hp=Math.min(u.max,u.hp+dt*(fountain?u.max*.2:u.regen+regen))
     u.mp=Math.min(u.mpMax,u.mp+dt*(fountain?u.mpMax*.2:u.manaRegen))
     if(this.freeFor(u))u.mp=u.mpMax
    }
