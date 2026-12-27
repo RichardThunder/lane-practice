@@ -17,6 +17,11 @@ try{
  console.log('Loaded',Date.now()-start,'ms',await page.locator('#version').innerText())
  const shot=async(name)=>{await page.waitForTimeout(275);await page.screenshot({path:'.artifacts/'+name+'.jpg',quality:89})}
  await shot('first')
+ await page.keyboard.press('t')
+ assert.equal(await page.locator('#tp').innerText(),'瞄准中')
+ await page.keyboard.press('Escape')
+ await page.keyboard.press('g')
+ assert.match(await page.locator('#fort').innerText(),/s$/)
  await page.mouse.move(890,327)
  await page.keyboard.press('q')
  await page.waitForTimeout(680)
@@ -54,6 +59,8 @@ try{
  await shot('small')
  await page.setViewportSize({width:844,height:390})
  await shot('mobile')
+ await page.setViewportSize({width:390,height:844})
+ await shot('vertical')
  assert.equal(errors.length,0)
  console.log('Browser checks passed')
 }finally{await browser.close()}

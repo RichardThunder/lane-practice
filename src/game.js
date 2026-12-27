@@ -1,3 +1,4 @@
+import {visibleFrom} from './sight.js'
 import {pt,pos,distance as d,bounded,towards,clamp,closest,blue,red,paths,along,towers,rocks,camps,shrines,items,lookup,defaults,slots,lanes,initial} from './data.js'
 import {passive,buff,debuff,disabled,structures,spellEnemy,cast} from './spells.js'
 
@@ -23,7 +24,7 @@ export class Match{
  constructor(options={}){
   this.opts={...config,...options}
   this.practice=this.opts.practice
-  this.t=0;this.seed=37191;this.wave=0;this.score=[0,0];this.winner=null
+  this.queue=[];this.tp=0;this.fortifyCD=0;this.t=0;this.seed=37191;this.wave=0;this.score=[0,0];this.winner=null
   this.units=[];this.nextId=1;this.events=[];this.missiles=[];this.jobs=[];this.teams=[[],[]]
   this.runes=shrines.map((p,i)=>({...p,type:i,ready:0}))
   this.buildings=[];this.spawnCamps=camps.map(()=>0);this.night=false
@@ -161,6 +162,9 @@ export class Match{
   if(v.kind==='base')return team.filter(b=>b.kind==='barracks').length===3
   return team.some(b=>b.kind==='tower'&&b.lane===v.lane&&(v.kind==='barracks'||b.tier>v.tier))
  }
+ visibleAt(v){
+  return this.units.some(u=>!u.team&&u.hp&&u.kind!=='mine'&&visibleFrom(u,v,this.night))
+ }
  sees(team,v){return team===v.team||team===2||v.visible[team]}
  vision(){
   for(let team=0;team<2;team++){
@@ -168,30 +172,28 @@ export class Match{
    for(let v of this.units){
     if(v.team===team||v.building)continue
     let stealth=v.fx.veil||['ward','mine'].includes(v.kind)
-    v.visible[team]=v.fx.mark?.src.team===team||sources.some(u=>{
-     if(Math.abs(u.x-v.x)>23)return false
-     let detect=['ward','tower','base'].includes(u.kind),range=detect?16:u.kit?(this.night?13:22):11
-     if(stealth&&!detect||d(u,v)>range)return false
-     return detect||!rocks.some(h=>Math.abs(u.x-h.x)<=range+h.r&&d(closest(h,u,v),h)<h.r-.1)
-    })
+    v.visible[team]=v.fx.mark?.src.team===team||sources.some(u=>visibleFrom(u,v,this.night,stealth))
    }
   }
   for(const u of this.bots)u.aura=0
   for(const u of this.units)if(u.team!==2&&u.hp)u.aura=this.teams[u.team].reduce((n,v)=>v.hp&&d(u,v)<=8?Math.max(n,passive(v,'aura')):n,0)
  }
  hurt(a,v,n,type='magic'){
-  if(!v.hp||!n||this.winner!==null||type==='magic'&&v.fx.immune||this.locked(v))return 0
+  if(!v.hp||v.fx.fortified||!n||this.winner!==null||type==='magic'&&v.fx.immune||this.locked(v))return 0
   const src=a.owner||a,ally=a.team===v.team
   let armor=v.armor+(v.aura||0)-(v.fx.mark?10:0)
   if(type==='physical')n*=1-armor*.056/(1+.056*Math.abs(armor))
   if(type==='magic'&&v.kit)n*=.82
-  if(v.building&&a.kind==='siege')n*=2.4
+  if(v.building){
+   if(a.kind==='siege')n*=3.1
+   if(a.creep||a.kit)n*=1+clamp((this.t-240)/225,0,1.45)
+  }
   if(v.fx.shield){let sub=Math.min(n,v.fx.shield.value);v.fx.shield.value-=sub;n-=sub;if(!v.fx.shield.value)delete v.fx.shield}
   n=Math.min(v.hp,n)
   if(n<=0)return 0
   v.hp-=n;v.hit=.12
   if(v.kit){
-   if(!ally){v.recall=0;if(src.kit)v.hitters.set(src,this.t)}
+   if(!ally){this.interrupt(v);if(src.kit)v.hitters.set(src,this.t)}
    if(v.fx.reflect&&a.hp&&!a.building&&type!=='pure')this.hurt(v,a,n*v.fx.reflect.value,'pure')
   }
   if(v.team===2)v.focus=a
@@ -208,8 +210,9 @@ export class Match{
     if(v.lifeToken)v.lifeToken=false;else v.cd[k]=90
     v.fx={};buff(v,'immune',2);this.emit('ring',v,v,'#ffe179',4);return
    }
+   if(v.player)this.queue=[]
    this.score[1-v.team]++
-   let credit=a.kit?a:[...v.hitters].filter(([u,t])=>this.t-t<8).at(-1)?.[0]
+   let credit=a.kit?a:[...v.hitters].filter(([u,t])=>this.t-t<8).sort((x,y)=>y[1]-x[1])[0]?.[0]
    if(credit){
     this.gain(credit,380,240+Math.min(v.streak*45,430));credit.kills++;credit.streak++
     for(let [u,t] of v.hitters)if(u!==credit&&this.t-t<9){u.assists++;this.gain(u,200,105)}
@@ -241,16 +244,40 @@ export class Match{
   if(u.hp||u.buyback>0||u.gold<price)return
   u.gold-=price;u.buyback=75;this.revive(u)
  }
- command(p,target,mode='move'){
+ interrupt(u){
+  if(u.recall>0&&u.player)this.note(u.destination?'传送被打断':'回城被打断')
+  u.destination=null;u.recall=0
+ }
+ teleport(p){
+  const u=this.me
+  if(this.tp>0||!u.hp||disabled(u)||u.fx.root||u.fx.silence){this.note('暂时无法传送');return false}
+  const b=this.nearest(p,6,v=>v.building&&v.team===u.team)
+  if(!b){this.note('请点击己方建筑');return false}
+  u.destination=b;u.recall=3;u.order=null;u.focus=null;this.queue=[]
+  this.tp=this.freeFor(u)?0:48;this.emit('ring',b,b,'#72dbff',3)
+  return true
+ }
+ fortify(){
+  if(this.fortifyCD>0)return false
+  for(let b of this.buildings)if(!b.team&&b.hp)buff(b,'fortified',5)
+  this.note('己方建筑无敌 5 秒');this.fortifyCD=this.freeFor(this.me)?0:115;return true
+ }
+ command(p,target,mode='move',append=false){
   const u=this.me
   if(!u.hp)return
   if(target&&target.team===0&&(!target.creep||target.hp>target.max*.5))target=null
   if(target&&this.locked(target)){this.note('请先摧毁本路外层防御塔和兵营');return}
-  u.order={p:this.open(p,u.r),mode,target};u.focus=null;u.recall=0
+  const instruction={p:this.open(p,u.r),mode,target}
+  if(append&&(u.order||u.recall)&&u.order?.mode!=='hold'){
+   if(this.queue.length>=12){this.note('指令队列已满');return}
+   this.queue.push(instruction)
+  }else{
+   this.queue=[];u.order=instruction;u.focus=null;u.recall=0;u.destination=null
+  }
   this.emit('marker',target||p,p,target?'#ff8464':'#91ffc1',1.05,.55)
  }
  back(){
-  if(this.me.hp&&!disabled(this.me)){this.me.recall=3;this.me.order=null;this.me.focus=null}
+  if(this.me.hp&&!disabled(this.me)){this.queue=[];this.me.destination=null;this.me.recall=3;this.me.order=null;this.me.focus=null}
  }
  hitTarget(u,v,damage,count){
   if(!v.hp||this.winner!==null)return
@@ -323,12 +350,18 @@ export class Match{
   this.walk(u,path[u.step],dt)
  }
  player(u,dt){
-  let o=u.order
   if(u.recall>0){
-   if((u.recall-=dt)<=0){Object.assign(u,towards(bases[u.team],bases[1-u.team],4));u.recall=0;this.emit('ring',u,u,'#58afff',3)}
+   let b=u.destination
+   if(b&&(!b.hp||u.fx.root||u.fx.silence)){this.interrupt(u);return}
+   if((u.recall-=dt)<=0){
+    let destination=b?this.open(towards(b,b.kind==='base'?bases[1-u.team]:bases[u.team],b.r+1.4),u.r):towards(bases[u.team],bases[1-u.team],4)
+    Object.assign(u,destination);u.recall=0;u.destination=null;this.emit('ring',u,u,'#58afff',3)
+   }
    return
   }
-  if(o?.target&&(!o.target.hp||!this.sees(0,o.target)))u.order=o=null
+  if(!u.order&&u.player&&this.queue.length)u.order=this.queue.shift()
+  let o=u.order
+  if(o?.target&&(!o.target.hp||!this.sees(0,o.target)||o.target.team===0&&o.target.hp>o.target.max*.5))u.order=o=null
   if(o?.target){this.attack(u,o.target,dt);return}
   if(o?.mode==='hold')return
   if(o?.mode==='move'){if(d(u,o.p)<.32)u.order=null;else this.walk(u,o.p,dt);return}
@@ -341,7 +374,7 @@ export class Match{
   if(life<.22)u.retreat=true
   if(life>.89)u.retreat=false
   if(u.retreat){
-   if(d(home,u)>6){if(!u.recall)u.recall=3;this.player(u,dt)}
+   if(d(home,u)>6){if(u.hit>0||u.flee>0){u.flee=u.hit>0?1.6:u.flee-dt;this.walk(u,home,dt)}else{if(!u.recall)u.recall=3;this.player(u,dt)}}
    else u.step=1
    return
   }
@@ -349,7 +382,9 @@ export class Match{
    let level=u.team===1?this.opts.difficulty:1
    u.reeval=.72-.19*level+this.random()*.23
    const enemy=v=>v.team===1-u.team&&this.sees(u.team,v)&&!this.locked(v)
-   u.focus=this.nearest(u,10,v=>v.kit&&enemy(v))||this.nearest(u,11,enemy)
+   let objective=this.nearest(u,10,v=>v.building&&enemy(v))
+   const siege=objective&&(objective.hp<objective.max*.3||this.nearest(objective,10,v=>v.team===u.team&&v.creep))
+   u.focus=(siege&&objective)||this.nearest(u,10,v=>v.kit&&enemy(v))||this.nearest(u,11,enemy)
    let f=u.focus
    if(f&&!f.building&&this.random()<.5+level*.23){
     for(let i of [3,0,1,2]){
@@ -364,10 +399,11 @@ export class Match{
     this.buy(u,id);break
    }
   }
-  if(u.focus?.hp&&d(u,u.focus)<14)this.attack(u,u.focus,dt)
+  if(u.focus?.hp&&this.sees(u.team,u.focus)&&d(u,u.focus)<14)this.attack(u,u.focus,dt)
   else this.laneMove(u,dt)
  }
  think(u,dt){
+  if(u.recall&&disabled(u))this.interrupt(u)
   if(u.fx.stun)return
   if(u.fx.taunt?.src.hp){this.attack(u,u.fx.taunt.src,dt);return}
   if(u.kit){
@@ -390,7 +426,7 @@ export class Match{
    return
   }
   let range=fort(u)?u.range+.3:Math.max(u.range,8.5)
-  if(!u.focus?.hp||d(u,u.focus)>range+1||!this.sees(u.team,u.focus)||u.aggro<=0||this.locked(u.focus)){
+  if(!u.focus?.hp||d(u,u.focus)>range+(fort(u)?0:1)||!this.sees(u.team,u.focus)||u.aggro<=0||this.locked(u.focus)){
    u.focus=this.nearest(u,range,v=>v.team===1-u.team&&this.sees(u.team,v)&&!this.locked(v))
    u.aggro=.65
   }
@@ -400,6 +436,7 @@ export class Match{
  }
  step(dt){
   if(this.winner!==null)return
+  this.tp=Math.max(0,this.tp-dt);this.fortifyCD=Math.max(0,this.fortifyCD-dt)
   let old=this.t;this.t+=dt
   const tenth=Math.floor(old*5)!==Math.floor(this.t*5),second=Math.floor(old)!==Math.floor(this.t)
   if(this.t>=this.wave*19)this.spawn()

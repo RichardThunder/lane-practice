@@ -51,6 +51,7 @@ function notice(s){
  if(dlg.open){let m=$('message');if(m)m.textContent=s;return}
  $('toast').textContent=s;$('toast').style.display='block';toastTime=performance.now()+2200
 }
+const statuses={stun:'眩晕',root:'定身',silence:'沉默',slow:'减速',mark:'破甲',taunt:'嘲讽',disarm:'缴械',poison:'中毒',speed:'加速',haste:'攻速',shield:'护盾',veil:'隐身',immune:'法术免疫',reflect:'反伤',rage:'强攻',focus:'强化'}
 function hud(){
  let u=g.me
  dom('version','v'+VERSION);dom('sound',icon(sound?'sound':'mute'))
@@ -59,6 +60,10 @@ function hud(){
  dom('aScore',''+g.score[0]);dom('bScore',''+g.score[1])
  for(let t of [0,1])dom(t?'red':'blue',g.teams[t].map(b=>'<em class="'+(b.hp?'':'off')+'"></em>').join(''))
  dom('kda',icon('swords')+u.kills+' / '+u.deaths+' / '+u.assists)
+ dom('tp',g.tp?Math.ceil(g.tp)+'s':aim===10?'瞄准中':'传送')
+ dom('fort',g.fortifyCD?Math.ceil(g.fortifyCD)+'s':'加固')
+ $('mini').classList.toggle('target',aim===10)
+ dom('effects',(u.lifeToken?'<span>复活印记</span>':'')+Object.entries(u.fx).map(([id,f])=>'<span class="'+(f.src?'bad':'')+'">'+(statuses[id]||id)+' '+(id==='shield'?Math.round(f.value)+' · ':'')+f.time.toFixed(1)+'s</span>').join(''))
  dom('level',''+u.level);$('level').title='经验 '+u.xp+' / '+expTo(u)
  $('info').querySelector('.medal').style.background='radial-gradient(#315978,#0e1e2f 67%,transparent 68%),conic-gradient(#7bdfff '+(u.xp/expTo(u)*100)+'%,#2e3b49 0)'
  dom('stats','<span title="攻击">'+icon('swords')+Math.round(u.atk)+'</span><span title="护甲">'+icon('shield')+(u.armor+(u.aura||0)).toFixed(1)+'</span><span title="移速">'+icon('wing')+u.speed.toFixed(1)+'</span>')
@@ -90,6 +95,7 @@ function tip(el,e){
 }
 function hideTip(){$('tip').style.display='none';document.body.append($('tip'))}
 function close(){
+ loadId++
  if(g.winner!==null)return
  hideTip();dlg.close();paused='';buttons.clear();hud()
 }
@@ -110,7 +116,7 @@ function modal(name){
   body='<p>选择一个或多个自带贴图的 GLB 2.0 模型，可同时选择一份 JSON 参数表。仅在本页读取，刷新后清空。单个模型上限 80 MB。</p><div class="row"><label class="pick">选择本地文件<input id="files" type="file" multiple accept=".glb,.json" hidden></label>'+menuButton('template','下载参数示例')+menuButton('unit-reset','默认训练模型',selected===-1)+'</div><p>已载入 '+catalog.length+' 条记录 · 当前选择 '+(entry?.name||'默认训练模型')+'</p>'+(entry?'<div class="row">'+entry.kit.map(s=>'<span class="pick">'+s.name+'</span>').join('')+'</div>':'')+menuButton('loadmodel','使用所选模型重新开局',true)+'<div class="row">'+catalog.map((e,i)=>menuButton('unit-'+i,e.name,selected===i)).join('')+'</div>'
  }else if(name==='guide'){
   title='操作指南'
-  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，B 回城。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。所有参战者使用训练模型。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
+  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。所有参战者使用训练模型。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
  }else if(name==='shop'){
   title='战场商店　·　'+Math.floor(u.gold)+' 金'
   body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small></strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
@@ -150,16 +156,30 @@ function action(cmd){
  case 'lane':case 'difficulty':opts[op]=n;modal('pause');break
  case 'restart':restart();break
  case 'rank':g.rank(u,n);break
- case 'back':started=true;g.back();break
+ case 'tp':if(!g.tp&&u.hp){aim=aim===10?-1:10;if(aim===10)notice('点击己方建筑传送 · 可用小地图选取')}else notice('暂时无法传送');break
+ case 'fort':if(g.fortify())started=true;else notice('建筑加固冷却中');break
+ case 'back':aim=-1;started=true;g.back();break
  case 'use':if(u.bag[n]?.id===11){aim=n+4;notice('点击目标位置')}else if(g.use(u,n,u))started=true;break
  case 'cast':{let s=u.kit[n];if(s.aim==='self'||s.aim==='passive'){if(cast(g,u,n,u))started=true}else{aim=n;notice(s.name+' · '+aimName(s)+'，点击释放')}break}
  }
  hud()
 }
 function select(e){
- let p=view.world(e.clientX,e.clientY)
- return g.nearest(p,3.6,v=>v!==g.me&&g.sees(0,v)&&distance(v,p)<v.r+.54)||g.nearest(pt(p.x,p.z+1.4),1.26,v=>v!==g.me&&g.sees(0,v))
+ const p=view.world(e.clientX,e.clientY)
+ let best=null,score=1.5
+ for(let v of g.units){
+  if(v===g.me||!v.hp||!g.sees(0,v))continue
+  const height=v.building?4.6:v.kit?2.7:1.45
+  const delta=Math.hypot(v.x-p.x,Math.max(0,p.z-v.z,v.z-p.z-height))/(v.r+.32)
+  const priority=delta+(v.team===0?.28:0)+(v.kit?0:.12)
+  if(delta<=1.1&&priority<score){best=v;score=priority}
+ }
+ return best
 }
+function pointSkill(s,p,unit){
+ return s?.aim==='unit'&&unit&&unit.team!==0?unit:p
+}
+let overField=false
 function events(){
  document.addEventListener('change',e=>{if(e.target.id==='files')loadLocal(e.target.files)})
  document.addEventListener('contextmenu',e=>e.preventDefault())
@@ -169,23 +189,30 @@ function events(){
  window.addEventListener('blur',()=>{buttons.clear();if(started&&!paused)modal('pause')})
  document.addEventListener('click',e=>{let el=e.target.closest('[data-do]');if(el){enable();beep(630,.055);action(el.dataset.do);el.blur()}})
  document.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'){overField=false;hover=null;return}
   cursor=pt(e.clientX,e.clientY)
-  hover=e.target===$('scene')&&!paused?select(e):null
+  overField=e.target===$('scene')
+  hover=overField&&!paused?select(e):null
   tip(e.target.closest('[data-skill],[data-item]'),e)
  })
  $('scene').addEventListener('pointerdown',e=>{
   if(paused)return
   enable();let p=view.world(e.clientX,e.clientY),u=g.me
   if(aim>=0){
-   if(e.button!==2&&(aim<4?cast(g,u,aim,p):g.use(u,aim-4,p)))started=true
+   if(e.button!==2){
+    let v=select(e)
+    if(aim===10){if(g.teleport(v?.building?v:p)){started=true;view.follow=true}}
+    else if(aim<4?cast(g,u,aim,pointSkill(u.kit[aim],p,v)):g.use(u,aim-4,p))started=true
+   }
    aim=-1
-  }else {started=true;let v=select(e);g.command(p,v,mode);mode='move';beep(315)}
+  }else {started=true;let v=select(e);g.command(p,v,mode,e.shiftKey);mode='move';beep(315)}
   $('toast').style.display='none'
  })
  $('scene').addEventListener('wheel',e=>{view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.001),.72,1.65);view.resize()})
  $('mini').addEventListener('pointerdown',e=>{
   let r=$('mini').getBoundingClientRect(),p=pt((e.clientX-r.left)/r.width*160-80,(e.clientY-r.top)/r.height*160-80)
-  if(e.button===2){started=true;g.command(p,null)}
+  if(aim===10){if(e.button!==2&&g.teleport(p)){started=true;view.follow=true}aim=-1}
+  else if(e.button===2){started=true;g.command(p,null,'move',e.shiftKey)}
   else{view.follow=false;view.at=p}
  })
  window.addEventListener('keyup',e=>buttons.delete(e.key))
@@ -196,14 +223,16 @@ function events(){
   enable()
   if(paused){if(k==='ESCAPE'||k==='P'&&paused==='shop'||k==='TAB'&&paused==='board')close();return}
   let u=g.me,i=keys.indexOf(k),p=view.world(cursor.x,cursor.z)
-  if(k==='ESCAPE'){if(aim>=0||mode==='attack'){aim=-1;mode='move'}else modal('pause');return}
+  if(k==='ESCAPE'){if(aim>=0||mode==='attack'){aim=-1;mode='move';toastTime=0}else modal('pause');return}
   if(i!==-1){
    e.preventDefault()
    if(e.ctrlKey)g.rank(u,i)
-   else{aim=-1;if(cast(g,u,i,p))started=true}
+   else{aim=-1;if(cast(g,u,i,pointSkill(u.kit[i],p,hover)))started=true}
   }else if(/^[1-6]$/.test(k)){if(g.use(u,+k-1,p))started=true}
   else if(k==='A'){mode='attack';notice('点击地面沿途攻击')}
   else if(k==='S'){g.command(u,null,'hold');aim=-1}
+  else if(k==='T')action('tp')
+  else if(k==='G')action('fort')
   else if(k==='B')action('back')
   else if(k===' ')view.follow=true
   else if(k==='P')modal('shop')
@@ -223,12 +252,13 @@ function tick(now){
    while(acc>=1/30){g.step(1/30);acc-=1/30}
    if(g.winner!==null)modal('result')
   }
-  view.draw(g,dt,now/1000,hover,aim>=4?lookup('blink'):g.me.kit[aim],view.world(cursor.x,cursor.z))
+  if(overField)hover=select({clientX:cursor.x,clientY:cursor.z})
+  view.draw(g,dt,now/1000,hover,aim===10?{id:'tp'}:aim>=4?lookup('blink'):g.me.kit[aim],view.world(cursor.x,cursor.z))
  }
  for(let e of g.events){
   if(e.type==='note')notice(e.str)
   else if(e.type==='cast')beep(230+75*e.r,.38,.065)
-  else if(distance(e.a,view.at)<55)view.fx.push({...e,left:e.t})
+  else if(distance(e.a,view.at)<55&&(e.type==='marker'||g.visibleAt(e.a)))view.fx.push({...e,left:e.t})
  }
  g.events.length=0
  if(now>toastTime)$('toast').style.display='none'

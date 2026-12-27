@@ -1,3 +1,4 @@
+import {Fog} from './sight.js'
 import * as T from 'three'
 import {scenery,model,teamColors} from './world.js'
 import {pt,pos,distance as d,clamp,paths,river,rocks,camps,shrines,lanes,icons,towards} from './data.js'
@@ -34,6 +35,7 @@ function miniBackground(){
 }
 function drawMini(g,v){
  map.drawImage(v.bg,0,0)
+ map.drawImage(v.fog.off,-25,-25,368,368)
  for(let u of g.units){
   if(!u.hp||!g.sees(0,u))continue
   const x=m(u.x),y=m(u.z),col=u.team===0?'#2cd7ff':u.team===1?'#ff6048':'#ffbe56'
@@ -61,7 +63,7 @@ export class View{
   this.scene.add(key,key.target,this.sky)
   this.cam=new T.OrthographicCamera(-30,30,20,-20,1,200)
   scenery(this.scene)
-  this.bg=miniBackground();this.models=new Map();this.fx=[];this.zoom=1;this.at=pt(-1,1.6);this.follow=true
+  this.fog=new Fog();this.bg=miniBackground();this.models=new Map();this.fx=[];this.zoom=1;this.at=pt(-1,1.6);this.follow=true
   this.resize()
  }
  resize(){
@@ -69,7 +71,7 @@ export class View{
   const dpi=Math.min(devicePixelRatio,1.65)
   this.ren.setPixelRatio(dpi);this.ren.setSize(this.w,this.h,false)
   c.canvas.width=this.w*dpi;c.canvas.height=this.h*dpi;c.setTransform(dpi,0,0,dpi,0,0)
-  this.scale=Math.max(this.w/59,this.h/32)*this.zoom
+  this.scale=(this.w<this.h?Math.min(this.h/32,this.w/24):Math.max(this.w/59,this.h/32))*this.zoom
   let x=this.w/this.scale/2,z=this.h/this.scale/2
   Object.assign(this.cam,{left:-x,right:x,top:z,bottom:-z})
   this.cam.updateProjectionMatrix()
@@ -92,7 +94,7 @@ export class View{
   c.save();c.globalCompositeOperation='lighter';c.fillStyle=grad;c.fillRect(x-rad,y-rad,rad*2,rad*2);c.restore()
  }
  draw(g,dt,t,hover,aim,mouse){
-  let me=g.me,lead=me.lane===1?7*Math.max(0,1-g.t/3):0
+  let me=g.me,lead=me.lane===1?Math.min(7,this.w/this.scale*.31)*Math.max(0,1-g.t/3):0
   if(this.follow){
    let a=clamp(dt*9,0,1)
    if(!g.t)a=1
@@ -120,8 +122,20 @@ export class View{
   }
   for(let [u,o] of this.models)if(!active.has(u)){this.remove(o);this.models.delete(u)}
   this.ren.render(this.scene,this.cam)
+  this.fog.update(g)
+  const [fx,fz]=this.screen(pt(-92.5,-92.5))
+  c.drawImage(this.fog.off,fx,fz,184*this.scale,184*sin*this.scale)
+  if(g.queue.length){
+   const list=[me,me.order?.p,...g.queue.map(o=>o.p)].filter(Boolean)
+   c.save();c.setLineDash([5,7])
+   for(let i=1;i<list.length;i++){
+    const [x,y]=this.screen(list[i-1]),[xx,yy]=this.screen(list[i])
+    line(c,x,y,xx,yy,'#d6ff97',2);circle(c,xx,yy,5,'#d4fc89')
+   }
+   c.restore()
+  }
   if(g.night){c.fillStyle='#0a1b5129';c.fillRect(0,0,this.w,this.h)}
-  for(let rune of g.runes)if(g.t>=rune.ready){
+  for(let rune of g.runes)if(g.t>=rune.ready&&g.visibleAt(rune)){
    let color=['#98f23b','#45fff1','#ffd041','#ec5143'][rune.type]
    this.ring(rune,1.15,color,1.6,'#10222b55');let [x,y]=this.screen(rune,1+.26*Math.sin(t*3))
    this.glow(rune,1,1.45,color);c.save();c.translate(x,y);c.rotate(Math.PI/4);c.fillStyle=color;c.fillRect(-7,-7,14,14);c.strokeStyle='#fff';c.strokeRect(-7,-7,14,14);c.restore()
@@ -135,19 +149,23 @@ export class View{
     this.ring(u,u.r+.25,color,2.5)
     if(u.building&&u.atk)this.ring(u,u.range,color+'a6',1.5,color+'13')
    }
+   if(u.fx.fortified)this.ring(u,u.r+1.2,'#ffdf7e',3,'#ffd14752')
    if(u.fx.shield||u.fx.immune||u.fx.reflect)this.ring(u,1.9,u.fx.immune?'#ffe962':u.fx.shield?'#4bfedb':'#ff8739',3,'#94ffed32')
    if(u.recall)this.ring(u,1+u.recall,'#a2f6ff',3)
-   if(u.building)this.glow(u,u.kind==='tower'?5.34:u.kind==='base'?8.2:2.54,1.85,color)
-   if(u.hit)this.glow(u,1,u.r+.6,'#ffc78d')
+   if(u.building&&(!u.team||g.visibleAt(u)))this.glow(u,u.kind==='tower'?5.34:u.kind==='base'?8.2:2.54,1.85,color)
+   if(u.hit&&(!u.building||!u.team||g.visibleAt(u)))this.glow(u,1,u.r+.6,'#ffc78d')
   }
   for(let a of g.missiles){
+   if(a.u.team&&!g.visibleAt(a))continue
    const color=a.color,[x,y]=this.screen(a,1.65)
    this.glow(a,1.65,a.target?.8:1.75,color)
    let end=a.dir?pt(a.x-a.dir.x*2.4,a.z-a.dir.z*2.4):towards(a,a.target,-.85)
    let [dx,dy]=this.screen(end,1.65)
    line(c,x,y,dx,dy,color,a.target?4:10);line(c,x,y,dx,dy,'#fff',a.target?1.5:4);circle(c,x,y,a.target?4:7,'white')
   }
-  if(aim&&me.hp){
+  if(aim?.id==='tp'){
+   for(let b of g.buildings)if(!b.team&&b.hp)this.ring(b,b.r+1.1,'#75ffdd',2,'#5df7d941')
+  }else if(aim&&me.hp){
    this.ring(me,aim.range||aim.radius,'#8df2ff',1,'#5dceff18')
    let end=towards(me,mouse,aim.aim==='line'?aim.range:Math.min(d(mouse,me),aim.range))
    if(aim.aim==='line'){
@@ -174,7 +192,7 @@ export class View{
    c.restore();return true
   })
   for(let u of active){
-   if(u.building&&u.hp===u.max&&u!==hover)continue
+   if(u.building&&(u.hp===u.max&&u!==hover||u.team&&!g.visibleAt(u)))continue
    if(u.team===2&&!u.focus&&u!==hover&&u.kind!=='boss')continue
    let [x,y]=this.screen(u,u.building?7.9:u.kit?4.2:u.kind==='boss'?6.5:2.7)
    let w=u.kit?clamp(this.scale*4.25,72,125):u.building?115:clamp(this.scale*1.53,23,45),h=u.kit?8:5
@@ -187,12 +205,21 @@ export class View{
    c.fillStyle='#4ca5ff';c.fillRect(x,y+h+1,w*u.mp/u.mpMax,3)
    c.fillStyle='#15202d';c.fillRect(x-21,y-4,20,21);c.strokeStyle='#d7b474';c.lineWidth=1;c.strokeRect(x-21,y-4,20,21)
    c.textAlign='center';c.font='bold 13px Arial';c.fillStyle='#ffdd8b';c.fillText(u.level,x-11,y+11)
-   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?'回城 '+u.recall.toFixed(1):u.player?(g.opts.unitName?.slice(0,14)||'我方 · 01'):(u.team?'敌方':'我方')+' · 0'+u.num
+   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?(u.destination?'传送 ':'回城 ')+u.recall.toFixed(1):u.player?(g.opts.unitName?.slice(0,14)||'我方 · 01'):(u.team?'敌方':'我方')+' · 0'+u.num
    c.fillStyle='#fff';c.lineWidth=3;c.strokeStyle='#101a20cb';c.strokeText(tag,x+w/2,y-7);c.fillText(tag,x+w/2,y-7)
+   if(u.fx.shield){c.fillStyle='#9efff6';c.fillRect(x,y+h+5,w*Math.min(1,u.fx.shield.value/u.max),3)}
    if(u.player){
     c.fillStyle='#d3ff6e';let cx=x+w/2,cy=y-23+2*Math.sin(t*4)
     c.beginPath();c.moveTo(cx,cy);c.lineTo(cx-8,cy-10);c.lineTo(cx+8,cy-10);c.fill()
    }
+  }
+  if(hover?.hp&&g.sees(0,hover)&&(!hover.team||!hover.building||g.visibleAt(hover))){
+   let [x,y]=this.screen(hover)
+   const text=label(hover)+'  '+Math.ceil(hover.hp)+' / '+Math.ceil(hover.max)+(g.locked(hover)?'  ·  保护中':'')
+   c.font='bold 13px sans-serif';let w=c.measureText(text).width+24
+   x=clamp(x,w*.5+7,this.w-w*.5-7);y=Math.min(this.h-23,y+36)
+   c.fillStyle='#0e1b28eb';c.fillRect(x-w/2,y-17,w,25)
+   c.fillStyle='#fff2c7';c.textAlign='center';c.fillText(text,x,y)
   }
   drawMini(g,this)
  }
