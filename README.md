@@ -1,6 +1,6 @@
 # 三路演练场
 
-[VPS 在线游玩](https://www.richbolt.workers.dev/lane-practice/) · [备用入口](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
+[GitHub Pages 在线游玩](https://richardthunder.github.io/lane-practice/) · [VPS 在线游玩](https://www.richbolt.workers.dev/lane-practice/) · [备用入口](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
 
 在浏览器里进行 5v5 三路推塔练习。你操控一台训练单位，其他九个位置由电脑接管。所有模型都是通用训练用具，项目不包含商业游戏英雄、贴图或原版数据。无联机、无账号。浏览器需支持 WebGL 2，手机和平板仅限横屏。下载版可直接双击打开。
 
@@ -101,3 +101,9 @@
 - 选定射程外可见单位时会自动追至施法距离。失去视野将取消追击，成功出手前不消耗法力。按 S 也可停止。
 - 汲取每半秒生效一次，共四次。距离超过射程的 1.3 倍或目标消失会中断。聚能射线在引导完成时造成伤害。移动、施放其他技能、沉默和硬控均可打断引导。已进入冷却的技能不会因中断而返还消耗。
 - 一方三座兵营全部被毁后，另一方三路均生成强化兵线，每一波均包含攻城车。
+
+## 发布
+
+在 main 分支提交版本号和对应的发布说明后，运行发布脚本，例如 `bash tools/release.sh releases/v0.9.0.md`。脚本运行测试、构建和浏览器回归，推送源码、创建标签并发布单文件网页。GitHub Release 上传完成后，它会核对文件校验值并将同一份网页发布到 gh-pages 分支，保留站点其他文件。
+
+如需单独同步已发布的版本，可在该版本的工作区运行 `bash tools/publish-pages.sh`。个人博客首页由独立仓库管理。VPS 静态站点使用 `tools/deploy-vps.sh` 独立更新。

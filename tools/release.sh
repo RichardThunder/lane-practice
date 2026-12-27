@@ -12,3 +12,4 @@ cp dist/index.html dist/lane-practice.html
 git tag "$version"
 git push origin "$version"
 gh release create "$version" dist/lane-practice.html --verify-tag -t "三路演练场 $version" -F "$1"
+bash tools/publish-pages.sh
