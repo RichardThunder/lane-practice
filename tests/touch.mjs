@@ -22,10 +22,30 @@ try{
   return {id,x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}
  }
  const shot=name=>p.screenshot({path:'.artifacts/'+name+'.jpg',quality:88,scale:'css'})
+ const doubleTap=async sel=>{
+  const point=await xy(sel,1)
+  await p.evaluate(()=>{
+   window.ends=[]
+   const record=e=>{
+    window.ends.push(e.defaultPrevented)
+    if(window.ends.length===2)document.removeEventListener('touchend',record)
+   }
+   document.addEventListener('touchend',record)
+  })
+  // Keep the physical tap interval fixed even on software-rendered CI machines.
+  const now=Date.now()/1000
+  for(const timestamp of [now,now+.16]){
+   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point],timestamp})
+   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[],timestamp:timestamp+.06})
+  }
+  assert.deepEqual(await p.evaluate(()=>window.ends),[false,true],sel+' should cancel browser zoom on the second tap')
+  assert.equal(await p.evaluate(()=>visualViewport.scale),1)
+ }
  const pause='[data-do="pause"]'
  await p.goto(process.env.GAME_URL||pathToFileURL(resolve('dist/index.html')).href,{waitUntil:'load'})
  await p.waitForSelector('#loading',{state:'detached'})
  await p.waitForSelector('#rotate[open]')
+ await doubleTap('#rotateTitle')
  await p.keyboard.press('Escape')
  await p.keyboard.press('q')
  await p.touchscreen.tap(180,355)
@@ -46,6 +66,13 @@ try{
   assert.deepEqual(checks,[],'inaccessible controls at '+width+' '+checks)
  }
  await shot('landscape')
+ assert.deepEqual(await p.evaluate(()=>['#hud','#lock svg','#b0 .art','#scene','#stick i','#strike svg','#tp','#s0 .art']
+  .filter(sel=>getComputedStyle(document.querySelector(sel)).touchAction!=='none')),[])
+ await doubleTap('#tp')
+ assert.equal(await read('#tp'),'传送','both taps toggle teleport targeting')
+ await doubleTap('#s3')
+ assert(!await p.isVisible('#abort'),'a second skill tap cancels targeting')
+ await doubleTap('#lock')
  const left=await xy('#stick',1),right=await xy('#s0',2)
  await send('Start',left)
  left.x+=38
@@ -95,6 +122,16 @@ try{
  await p.tap('#buy')
  await p.waitForSelector('#modal[open]')
  await shot('touch-shop')
+ const coins=Number(await read('#coin'))
+ await doubleTap('[data-do=buy-0]')
+ assert.equal(Number(await read('#coin')),coins-180,'two purchases, no missing or duplicate click')
+ const swipe=await xy('[data-do=buy-8]',1)
+ await send('Start',swipe)
+ for(const dy of [16,38,70,110])await send('Move',{...swipe,y:swipe.y-dy})
+ await send('End')
+ await p.waitForFunction(()=>document.querySelector('#modal').scrollTop>0)
+ assert.equal(Number(await read('#coin')),coins-180,'scrolling should not buy an item')
+ await p.evaluate(()=>document.querySelector('#modal').scrollTop=0)
  await p.tap('[data-do=buy-3]')
  await p.tap('h2 [data-do=close]')
  await p.tap(pause)
@@ -110,6 +147,9 @@ try{
  await p.tap(pause)
  await p.tap('[data-do=free]')
  assert.match(await read('[data-do=free]'),/关/)
+ await p.tap('h2 [data-do=close]')
+ await doubleTap('#scene')
+ await p.waitForFunction(()=>document.querySelector('#time').textContent!=='00:00')
  assert.equal(errors.length,0)
  console.log('Landscape lock, simultaneous controls, casting, touch menus passed',await read('#version'))
 }finally{await browser.close()}

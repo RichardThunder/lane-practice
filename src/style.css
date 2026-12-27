@@ -181,6 +181,12 @@ dialog.lineup{width:min(940px,96vw);padding:22px 26px!important;max-height:94dvh
 #casting:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--complete);background:#82eee0;box-shadow:0 0 7px #89f4dabb}
 
 /* Landscape controls. Use usable viewport size for thumb reach, not desktop HUD scale. */
+/* Game gestures belong to the pointer handlers. Dialogs keep native scrolling. */
+html.touch,.touch body,.touch #hud,.touch #hud *,.touch #loading,
+.touch #rotate,.touch #rotate *,.touch dialog::backdrop{touch-action:none}
+/* A refreshed icon must not detach the touch target before touchend. */
+.touch #hud button svg{pointer-events:none}
+.touch #modal{touch-action:pan-x pan-y}
 .pad,.pad[hidden]{display:none!important}
 #rotate[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:none;background:radial-gradient(ellipse at center,#183e50,#0a1a29 57%,#071221);color:#fff5dc;text-align:center}
 #rotate::backdrop{background:#081521}

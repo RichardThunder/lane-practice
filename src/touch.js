@@ -6,7 +6,39 @@ export const touchGuide='<p><b class="title">推进兵线</b>　带领小兵拆�
 
 const $=id=>document.getElementById(id)
 const coords=e=>pt(e.clientX,e.clientY)
+// Some mobile browsers still zoom on the second tap despite touch-action.
+// Keep native editing, scrolling and multi-touch separate from fast single-finger taps.
+function preventTapZoom(){
+ const editable='input,select,textarea,label,[contenteditable]'
+ const listen=(type,handler,passive=true)=>document.addEventListener(type,handler,{capture:true,passive})
+ let start=null,last=null
+ function reset(){start=last=null}
+ listen('touchstart',e=>{
+  if(e.touches.length!==1||e.target.closest(editable))return reset()
+  start=coords(e.touches[0])
+ })
+ listen('touchmove',e=>{
+  if(start&&distance(start,coords(e.touches[0]))>10)reset()
+ })
+ listen('touchcancel',reset)
+ listen('touchend',e=>{
+  if(!start||e.touches.length||e.changedTouches.length!==1)return reset()
+  const p=coords(e.changedTouches[0])
+  if(distance(start,p)>10)return reset()
+  start=null
+  const previous=last
+  last={p,time:e.timeStamp}
+  if(!previous||e.timeStamp-previous.time>350||distance(previous.p,p)>32||!e.cancelable||e.defaultPrevented)return
+  e.preventDefault()
+  // Cancelling touchend also suppresses the native click. Only replay click-based
+  // actions. The battlefield, stick, attacks and abilities already use pointer events.
+  const button=e.target.closest('[data-do]')
+  if(button?.isConnected&&!button.classList.contains('skill'))button.click()
+ },false)
+ listen('dblclick',e=>{if(!e.target.closest(editable))e.preventDefault()},false)
+}
 export function installTouch({view,game,enable,field,action,notice,blocked,start,setAim,getAim,fire}){
+ preventTapZoom()
  const stick=$('stick'),knob=stick.firstElementChild,abort=$('abort'),fingers=new Map()
  let move=null,spell=null,pinch=null,mini=null
  function release(){
