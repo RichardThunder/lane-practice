@@ -1,7 +1,8 @@
 import {positionInfo} from './lineup.js'
 import {visibleFrom} from './sight.js'
 import {pt,pos,distance as d,bounded,towards,clamp,closest,blue,red,paths,along,towers,rocks,camps,shrines,items,lookup,defaults,lanes,initial} from './data.js'
-import {cooldown,passive,buff,debuff,disabled,structures,spellEnemy,cast} from './spells.js'
+import {derive} from './attributes.js'
+import {skillAt,passiveRadius,available,recover,cooldown,passive,buff,debuff,disabled,structures,spellEnemy,cast} from './spells.js'
 
 export const bases=[blue,red]
 const routes=[paths,paths.map(p=>[...p].reverse())]
@@ -43,7 +44,7 @@ export class Match{
     let start=lane===1?pt(-8*s,4.8*s):along(path,114+(style>=3?6:0))
     const picks=player?(options.kit??entry?.kit??initial):(entry?.kit??defaults[style])
     const kit=picks.map(k=>typeof k==='string'?lookup(k):k)
-    let u=this.add('bot',team,start,{player,seat,name:entry?.name,growth:entry?.growth,style,lane,num:i+1,r:1.02,max:1070,mp:520,mpMax:520,level:6,xp:0,points:0,kit,ranks:[2,2,1,1],cd:zero(),order:null,
+    let u=this.add('bot',team,start,{player,seat,name:entry?.name,growth:entry?.growth,attributes:entry?.attributes,spent:zero(),style,lane,num:i+1,r:1.02,max:1070,mp:520,mpMax:520,level:6,xp:0,points:0,kit,ranks:[2,2,1,1],cd:zero(),order:null,
     kills:0,deaths:0,assists:0,last:0,denies:0,damage:0,history:[],streak:0,gold:650,bag:[{id:0,cd:0},{id:1,cd:0},null,null,null,null],
     recall:0,buyback:0,dead:0,reeval:0,retreat:false,auto:!player,hitters:new Map(),hits:0,period:1.07,range:style===1||style===3?2.4:8.4,step:lane===1?2:1,stats:entry?.stats??(player?this.opts.stats:null)})
     if(player)this.me=u
@@ -102,9 +103,7 @@ export class Match{
   })
  }
  restat(u){
-  let s=u.stats||{},rates=u.growth||{}, melee=(u.stats?.range||u.range)<4,lv=u.level-6
-  Object.assign(u,{max:(s.hp||(melee?1345:1120))+lv*(rates.hp??84),mpMax:(s.mana||520)+lv*(rates.mana??36),period:s.period??1.07,speed:s.speed||5.9,atk:(s.attack||(melee?109:89))+lv*(rates.attack??6),ap:0,as:0,vamp:0,armor:(s.armor||(melee?9:6))+lv*(rates.armor??.47)})
-  if(s.range)u.range=s.range
+  Object.assign(u,derive(u.stats,u.growth,u.attributes,u.level,u.stats?.range??u.range))
   for(let a of u.bag)if(a)for(let [k,v] of Object.entries(items[a.id].stats))u[k==='hp'?'max':k==='mp'?'mpMax':k]+=v
   u.hp=Math.min(u.max,u.hp);u.mp=Math.min(u.mpMax,u.mp)
  }
@@ -178,8 +177,8 @@ export class Match{
     v.visible[team]=v.fx.mark?.src.team===team||sources.some(u=>visibleFrom(u,v,this.night,stealth))
    }
   }
-  for(const u of this.bots)u.aura=0
-  for(const u of this.units)if(u.team!==2&&u.hp)u.aura=this.teams[u.team].reduce((n,v)=>v.hp&&d(u,v)<=8?Math.max(n,passive(v,'aura')):n,0)
+  const sources=this.teams.map(team=>team.filter(v=>v.hp&&passive(v,'aura')).map(v=>({v,r:passiveRadius(v,'aura'),amount:passive(v,'aura')})))
+  for(const u of this.units)if(u.team!==2)u.aura=sources[u.team].reduce((n,s)=>d(u,s.v)<=s.r?Math.max(n,s.amount):n,0)
  }
  hurt(a,v,n,type='magic'){
   if(!v.hp||v.fx.fortified||!n||this.winner!==null||type==='magic'&&v.fx.immune||this.locked(v))return 0
@@ -322,7 +321,10 @@ export class Match{
   const cleave=passive(u,'cleave'),bash=passive(u,'bash')
   if(u.hp)this.heal(u,dealt*(u.vamp+passive(u,'leech')/100+(u.fx.rage?.24:0)))
   if(v.hp&&bash&&count%4===0){debuff(v,'stun',.8,u);this.hurt(u,v,bash)}
-  if(cleave)for(let t of this.units)if(t!==v&&spellEnemy(u,t)&&d(v,t)<3.8)this.hurt(u,t,damage*cleave/100,'physical')
+  if(cleave){
+   const radius=passiveRadius(u,'cleave')
+   for(let t of this.units)if(t!==v&&spellEnemy(u,t)&&d(v,t)<radius)this.hurt(u,t,damage*cleave/100,'physical')
+  }
  }
  attack(u,v,dt){
   if(!v||!v.hp)return
@@ -442,8 +444,8 @@ export class Match{
    let f=u.focus
    if(f&&!f.building&&this.random()<.5+level*.23){
     for(let i of [3,0,1,2]){
-     let s=u.kit[i]
-     if(u.cd[i]||s.aim==='passive'||(s.aim==='self'&&s.radius&&d(u,f)>s.radius+.5&&s.id!=='heal')||(s.id==='heal'||s.id==='guard')&&life>.82||s.id==='execute'&&f.hp>f.max*.38||i===3&&!f.kit)continue
+     let s=skillAt(u,i)
+     if(!available(u,i)||s.aim==='passive'||(s.aim==='self'&&s.radius&&d(u,f)>s.radius+.5&&s.id!=='heal')||(s.id==='heal'||s.id==='guard')&&life>.82||s.id==='execute'&&f.hp>f.max*.38||i===3&&!f.kit)continue
      if(cast(this,u,i,f))break
     }
    }
@@ -473,7 +475,7 @@ export class Match{
    }
   }
   if(u.approach){
-   const {i,target}=u.approach,s=u.kit[i]
+   const {i,target}=u.approach,s=skillAt(u,i)
    if(!target.hp||!this.sees(u.team,target)||disabled(u)||u.fx.silence||target.fx.immune){
     u.approach=null
     if(u.player)this.note('目标失效，停止追击')
@@ -498,9 +500,10 @@ export class Match{
   }
   if(u.kind==='ward'||u.kind==='barracks')return
   if(u.kind==='mine'){
-   if(this.nearest(u,2.6,v=>spellEnemy(u,v))){
-    for(let v of this.units)if(spellEnemy(u,v)&&d(u,v)<=3.4+v.r)this.hurt(u,v,u.atk)
-    this.emit('ring',u,u,'#ff713d',3.4);u.hp=0
+   const area=u.area??3.4
+   if(this.nearest(u,Math.min(area,2.6),v=>spellEnemy(u,v))){
+    for(let v of this.units)if(spellEnemy(u,v)&&d(u,v)<=area+v.r)this.hurt(u,v,u.atk)
+    this.emit('ring',u,u,'#ff713d',area);u.hp=0
    }
    return
   }
@@ -529,7 +532,7 @@ export class Match{
    for(let k in u.fx)if((u.fx[k].time-=dt)<=0)delete u.fx[k]
    if(u.kit){
     u.buyback=Math.max(0,u.buyback-dt);u.reeval-=dt
-    for(let i=0;i<4;i++)u.cd[i]=Math.max(0,u.cd[i]-dt)
+    for(let i=0;i<4;i++)recover(u,i,dt,this.freeFor(u))
     for(let i of u.bag)if(i)i.cd=Math.max(0,i.cd-dt)
     if(second)u.gold+=4+(u.team?this.opts.difficulty-1:0)
     if(!u.hp){if((u.dead-=dt)<=0)this.revive(u);continue}
@@ -544,9 +547,9 @@ export class Match{
      }
     }
     let fountain=d(u,bases[u.team])<8
-    u.hp=Math.min(u.max,u.hp+dt*(fountain?u.max*.2:5+passive(u,'regen')))
-    u.mp=Math.min(u.mpMax,u.mp+dt*(fountain?u.mpMax*.2:5.8))
-    if(this.freeFor(u)){u.mp=u.mpMax;u.cd.fill(0)}
+    u.hp=Math.min(u.max,u.hp+dt*(fountain?u.max*.2:u.regen+passive(u,'regen')))
+    u.mp=Math.min(u.mpMax,u.mp+dt*(fountain?u.mpMax*.2:u.manaRegen))
+    if(this.freeFor(u))u.mp=u.mpMax
    }
    if(!u.hp||this.practice&&u.auto)continue
    this.think(u,dt)

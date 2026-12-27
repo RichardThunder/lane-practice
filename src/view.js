@@ -2,6 +2,7 @@ import {Fog} from './sight.js'
 import * as T from 'three'
 import {scenery,model,teamColors} from './world.js'
 import {pt,pos,distance as d,clamp,paths,river,rocks,camps,shrines,lanes,icons,towards} from './data.js'
+import {skillAt} from './spells.js'
 import {label} from './game.js'
 const tau=2*Math.PI
 function circle(c,x,y,r,f,s,w=1){
@@ -159,7 +160,7 @@ export class View{
    if(u===me&&me.approach){
     const target=me.approach.target
     this.ring(target,target.r+.52,'#ffb34e',2)
-    this.ring(u,u.kit[me.approach.i].range,'#87deff9c',1)
+    this.ring(u,skillAt(u,me.approach.i).range,'#87deff9c',1)
    }
    if(u===me){
     this.ring(u,1.62,'#101a14aa',4);this.ring(u,1.62,'#adff78',2.2)

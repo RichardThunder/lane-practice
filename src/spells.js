@@ -2,6 +2,25 @@ import {distance as dist,pos,pt,towards,bounded,closest,icons,lookup,clamp} from
 export const power=(s,level)=>s.levels?.[level-1]?.power??Math.round(s.power*(1+.22*(level-1)))
 export const cost=(s,level)=>s.levels?.[level-1]?.mp??Math.round(s.mp*(1+.08*(level-1)))
 export const cooldown=(s,level)=>s.levels?.[level-1]?.cd??s.cd*(1-.055*(level-1))
+export function skillAt(u,i){
+ const s=u.kit[i],settings=s?.levels?.[u.ranks[i]-1]
+ return settings?{...s,range:settings.range??s.range,radius:settings.radius??s.radius}:s
+}
+export const passiveRadius=(u,id)=>skillAt(u,u.kit.findIndex(s=>s.id===id))?.radius||0
+export function available(u,i){
+ const capacity=u.kit[i].charges||1
+ return capacity>1?capacity-u.spent[i]:Number(!u.cd[i])
+}
+export function recover(u,i,dt,free){
+ if(free){u.cd[i]=u.spent[i]=0;return}
+ if(!u.cd[i])return
+ u.cd[i]-=dt
+ while(u.cd[i]<=1e-8){
+  if(u.spent[i]>0)u.spent[i]--
+  if(u.spent[i]===0){u.cd[i]=0;return}
+  u.cd[i]+=cooldown(u.kit[i],u.ranks[i])
+ }
+}
 export const passive=(u,id)=>{
  const i=u.kit?.findIndex(s=>s.id===id)??-1
  return i<0||!u.ranks[i]?0:power(u.kit[i],u.ranks[i])
@@ -18,14 +37,14 @@ export const structures=u=>u.building||u.kind==='ward'||u.kind==='mine'
 export const spellEnemy=(u,v)=>v.team!==u.team&&v.hp>0&&!structures(v)
 const blockedByRoot=['jump','blink','swap','rush','restore']
 export function cast(g,u,i,p,gear=null){
- const s=gear?lookup(gear.active):u.kit[i], r=gear?1:u.ranks[i], id=s.id
+ const s=gear?lookup(gear.active):skillAt(u,i), r=gear?1:u.ranks[i], id=s.id
  const error=m=>{if(u===g.me)g.note(m);return false}
  if(!u.hp||disabled(u))return false
  if(!r)return error('技能尚未学习')
  if(s.aim==='passive')return error('被动技能，无需释放')
  if(has(u,'silence')&&!gear)return error('沉默中')
  if(has(u,'root')&&blockedByRoot.includes(id))return error('定身中，无法位移')
- if((gear?u.bag[i].cd:u.cd[i])>0&&!g.freeFor(u))return error('冷却中')
+ if((gear?u.bag[i].cd>0:!available(u,i))&&!g.freeFor(u))return error('冷却中')
  if(u.mp<cost(s,r)&&!gear&&!g.freeFor(u))return error('法力不足')
  const aim=pos(p||u)
  let target
@@ -46,7 +65,11 @@ export function cast(g,u,i,p,gear=null){
  if(s.aim!=='self')u.angle=Math.atan2(b.x-a.x,b.z-a.z)
  if(!g.freeFor(u)){
   if(gear)u.bag[i].cd=s.cd*1.35
-  else {u.cd[i]=cooldown(s,r);u.mp-=cost(s,r)}
+  else {
+   if(s.charges>1)u.spent[i]++
+   if(!u.cd[i])u.cd[i]=cooldown(s,r)
+   u.mp-=cost(s,r)
+  }
  }
  g.cancelAction(u)
  delete u.fx.veil
@@ -123,7 +146,7 @@ export function cast(g,u,i,p,gear=null){
  }
  case 'root':case 'stun':tag(target,id,id==='root'?2.5:1.6);hit(target);break
  case 'veil':buff(u,'veil',6);break
- case 'execute':hit(target,dmg+.28*(target.max-target.hp),'pure');if(!target.hp)u.cd[i]=0;break
+ case 'execute':hit(target,dmg+.28*(target.max-target.hp),'pure');if(!target.hp)u.cd[i]=u.spent[i]=0;break
  case 'taunt':case 'knock':case 'nova':
   around(u,v=>{
    if(id==='knock'){if(!v.fx.immune&&v.kind!=='boss')warp(v,towards(a,v,dist(a,v)+6))}
@@ -141,7 +164,7 @@ export function cast(g,u,i,p,gear=null){
   break
  case 'swap':warp(u,target);warp(target,a);hit(target);break
  case 'mana':{let amount=Math.min(target.mp,dmg);target.mp-=amount;hit(target,amount);break}
- case 'ward':case 'mine':case 'totem':g.place(u,b,id,n);ring(b,1.6);break
+ case 'ward':case 'mine':case 'totem':g.place(u,b,id,n).area=radius;ring(b,1.6);break
  case 'summon':case 'clone':
   for(let k=0;k<(id==='clone'?1:2);k++)g.add(id,u.team,g.open(pt(u.x+(k?2:-2),u.z),.7),{owner:u,life:k||id==='summon'?25:16,max:n,atk:id==='clone'?u.atk*.65:48,range:id==='clone'?u.range:1.8,speed:6})
   break

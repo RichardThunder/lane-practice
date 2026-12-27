@@ -1,6 +1,7 @@
 import {installTouch,usingTouch,touchGuide} from './touch.js'
 import {Match,expTo,label,recipe,validRank} from './game.js'
-import {cast,cost,power,cooldown} from './spells.js'
+import {beginTraining,commitTraining,trainingForm,changeMechanism,setField,trainingPreview,currentSheet} from './training.js'
+import {cast,cost,power,cooldown,skillAt,available} from './spells.js'
 import {skills,keys,items,pt,pos,lanes,clamp,distance,fmt,lookup} from './data.js'
 import {View} from './view.js'
 import {icon} from './icons.js'
@@ -51,7 +52,7 @@ async function applyModel(){
 const $=id=>document.getElementById(id)
 let g=new Match(),view,started=false,paused='',sound=true,audio,aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
 const dlg=$('modal')
-let touch=null
+let touch=null,edit=null
 const rotation=$('rotate')
 const portrait=()=>innerHeight>=innerWidth&&(usingTouch||innerWidth<=600)
 function orient(){
@@ -117,11 +118,18 @@ function hud(){
  let sig=u.kit.map(s=>s.id).join()+u.ranks.join()+u.points+u.bag.map(a=>a?.id).join()
  if($('powers').dataset.sig!==sig){
   $('powers').dataset.sig=sig
-  dom('skills',u.kit.map((s,i)=>'<button class="skill" id="s'+i+'" data-do="cast-'+i+'" data-skill="'+s.id+'">'+art(s.icon)+'<span class="cd"></span><kbd>'+keys[i]+'</kbd><small>'+Math.round(cost(s,u.ranks[i]))+'</small><span class="levelbar">'+Array.from({length:i===3?3:4},(_,j)=>'<i class="'+(u.ranks[i]>j?'on':'')+'"></i>').join('')+'</span>'+(validRank(u,i)?'<span class="up" data-do="rank-'+i+'">+</span>':'')+'</button>').join(''))
+  dom('skills',u.kit.map((s,i)=>'<button class="skill" id="s'+i+'" data-do="cast-'+i+'" data-skill="'+s.id+'">'+art(s.icon)+(s.charges>1?'<span class="stock"></span>':'')+'<span class="cd"></span><kbd>'+keys[i]+'</kbd><small>'+Math.round(cost(s,u.ranks[i]))+'</small><span class="levelbar">'+Array.from({length:i===3?3:4},(_,j)=>'<i class="'+(u.ranks[i]>j?'on':'')+'"></i>').join('')+'</span>'+(validRank(u,i)?'<span class="up" data-do="rank-'+i+'">+</span>':'')+'</button>').join(''))
   dom('bag',u.bag.map((a,i)=>'<button id="b'+i+'" class="slot" data-do="use-'+i+'" '+(a?'data-item="'+a.id+'"':'')+'>'+(a?art(items[a.id].icon):'')+'<span class="cd"></span><kbd>'+(i+1)+'</kbd></button>').join(''))
  }
  for(let i=0;i<10;i++){
   let el=$(i<4?'s'+i:'b'+(i-4)),cd=i<4?u.cd[i]:u.bag[i-4]?.cd||0
+  if(i<4&&u.kit[i].charges>1){
+   const left=available(u,i),stock=el.querySelector('.stock')
+   stock.textContent=left+' / '+u.kit[i].charges
+   stock.classList.toggle('empty',left===0)
+   stock.style.setProperty('--next',(100*(1-clamp(cd/cooldown(u.kit[i],u.ranks[i]),0,1)))+'%')
+   if(left>0)cd=0
+  }
   el.classList.toggle('aim',i===aim)
   let cover=el.querySelector('.cd');cover.style.display=cd>0?'block':'none';cover.textContent=cd>0?Math.ceil(cd):''
  }
@@ -132,7 +140,9 @@ function tip(el,e){
  if(usingTouch)return
  let s=el?.dataset.skill?(el.classList.contains('skill')?g.me.kit.find(a=>a.id===el.dataset.skill):lookup(el.dataset.skill)):null,item=items[el?.dataset.item]
  if(!s&&!item){$('tip').style.display='none';return}
- let r=g.me.ranks[g.me.kit.indexOf(s)]||1
+ const index=g.me.kit.indexOf(s)
+ let r=g.me.ranks[index]||1
+ if(index>=0)s=skillAt(g.me,index)
  $('tip').innerHTML=s?'<b>'+s.name+'　'+aimName(s)+'</b><p>'+s.desc+'</p><small>'+(s.power?'基础值 '+power(s,r)+'　':'')+(s.range?'距离 '+s.range+'　':'')+(s.radius?'半径 '+s.radius:'')+'</small><br><small>法力 '+cost(s,r)+'　冷却 '+cooldown(s,r).toFixed(1)+' 秒</small>':'<b>'+item.name+'　'+item.cost+' 金</b><p>'+item.desc+'</p>'+(item.recipe.length?'<small>可合成 · '+item.recipe.map(k=>items[k].name).join(' + ')+'</small>':'')
  const box=$('tip')
  if(dlg.open)dlg.append(box);else document.body.append(box)
@@ -155,7 +165,13 @@ function modal(name){
  let u=g.me,title='',body='',scroll=dlg.scrollTop
  if(name==='pause'){
   title='对局设置'
-  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+(g.practice?menuButton('free',g.free?'无消耗 · 开':'无消耗 · 关',g.free):'')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('sheet','当前属性')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+(g.practice?menuButton('free',g.free?'无消耗 · 开':'无消耗 · 关',g.free):'')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+ }else if(name==='tune'){
+  title='训练配置　·　'+(edit.seat<5?'我方':'敌方')+' 0'+(edit.seat%5+1)
+  body=trainingForm(edit,menuButton,art)
+ }else if(name==='sheet'){
+  title=label(u)+'　·　'+u.level+' 级'
+  body=currentSheet(u,menuButton,art)
  }else if(name==='models'){
   title='对战阵容'
   body=drawLineup({...roster,lane:opts.lane},menuButton)
@@ -174,6 +190,7 @@ function modal(name){
  }
  dlg.innerHTML='<h2>'+title+(name==='result'?'':'<button data-do="close" aria-label="关闭">×</button>')+'</h2>'+body+'<div class="title" id="message"></div>'
  dlg.classList.toggle('lineup',name==='models')
+ dlg.classList.toggle('editor',name==='tune')
  if(name==='models'){
   $('query').value=roster.query
   filterRoster()
@@ -190,7 +207,21 @@ function action(cmd){
  case 'sound':sound=!sound;break
  case 'lock':view.follow=!view.follow;break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{});break
- case 'models':case 'pause':case 'board':case 'kit':case 'shop':case 'guide':modal(op);break
+ case 'selfedit':case 'tune':
+  if(op==='selfedit')roster.seat=0
+  if(roster.draft[roster.seat]==null&&roster.list.length>=200){notice('已满 200 条，请先为此位置分配一条记录');break}
+  edit=beginTraining(roster,opts.lane,kit);modal('tune');break
+ case 'keep':case 'playedit':{
+  if(!checkFields())break
+  try{
+   Object.assign(roster,commitTraining(roster,edit))
+   modal('models')
+   if(op==='playedit')applyModel()
+  }catch(e){notice(e.message)}
+  break
+ }
+ case 'tab':if(checkFields()){edit.tab=param;modal('tune')}break
+ case 'sheet':case 'models':case 'pause':case 'board':case 'kit':case 'shop':case 'guide':modal(op);break
  case 'seat':roster.seat=n;modal('models');break
  case 'unit':{
   const scroll=$('candidates').scrollTop
@@ -208,7 +239,7 @@ function action(cmd){
  }
  case 'close':close();break
  case 'pick':{let k=lookup(param),i=kit.findIndex(a=>a.id===param);if(i>=0)k=kit[i];if(i>=0)kit[i]=kit[kitIndex];kit[kitIndex]=k;modal('kit');break}
- case 'apply':if(started&&!g.practice){restart();break}g.cancelAction(u);u.kit=[...kit];u.cd.fill(0);close();break
+ case 'apply':if(started&&!g.practice){restart();break}g.cancelAction(u);u.kit=[...kit];u.cd.fill(0);u.spent.fill(0);$('powers').dataset.sig='';close();break
  case 'choose':kitIndex=n;modal('kit');break
  case 'buy':if(g.buy(u,n))modal('shop');break
  case 'sell':g.sell(n);modal('shop');break
@@ -242,7 +273,24 @@ function pointSkill(s,p,unit){
  return s?.aim==='unit'&&unit&&unit.team!==0?unit:p
 }
 let overField=false
+function checkFields(){
+ const bad=dlg.querySelector('input:invalid')
+ if(bad){bad.reportValidity();bad.focus();return false}
+ return true
+}
 function events(){
+ dlg.addEventListener('input',e=>{
+  const el=e.target,k=el.dataset.field
+  if(!k||k==='skill'||!el.validity.valid)return
+  setField(edit,k,el.value)
+  if(edit.tab==='stats'){
+   $('previewLv').textContent=edit.level
+   $('trainPreview').innerHTML=trainingPreview(edit)
+  }
+ })
+ dlg.addEventListener('change',e=>{
+  if(e.target.dataset.field==='skill'){changeMechanism(edit,e.target.value);modal('tune')}
+ })
  rotation.addEventListener('cancel',e=>e.preventDefault())
  orient()
  for(const type of ['keydown','click','pointerdown','wheel']){
@@ -297,7 +345,7 @@ function events(){
  window.addEventListener('keyup',e=>buttons.delete(e.key))
  window.addEventListener('keydown',e=>{
   let k=e.key.toUpperCase()
-  if(e.target?.tagName==='INPUT'&&k!=='ESCAPE')return
+  if(['INPUT','SELECT'].includes(e.target?.tagName)&&k!=='ESCAPE')return
   if((!paused&&['TAB',' '].includes(k))||k==='ESCAPE')e.preventDefault()
   if(e.repeat||e.metaKey||e.altKey)return
   enable()
@@ -337,7 +385,7 @@ function tick(now){
   }
   if(overField)hover=select({clientX:cursor.x,clientY:cursor.z})
   const preview=touch?.preview()
-  view.draw(g,dt,now/1000,preview?.kind?preview:hover,aim===10?{id:'tp'}:aim>=4?lookup('blink'):g.me.kit[aim],preview??view.world(cursor.x,cursor.z))
+  view.draw(g,dt,now/1000,preview?.kind?preview:hover,aim===10?{id:'tp'}:aim>=4?lookup('blink'):skillAt(g.me,aim),preview??view.world(cursor.x,cursor.z))
  }
  for(let e of g.events){
   if(e.type==='note')notice(e.str)

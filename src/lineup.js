@@ -34,9 +34,9 @@ export async function readLineup(files){
  return {list,draft}
 }
 export function exportPack(list,draft){
- const units=list.map(({name,yaw,file,stats,kit,growth})=>({
-  name,model:file?.name,yaw,stats,growth,
-  skills:kit.map(({id,name,mp,cd,power,range,radius,levels})=>({id,name,mp:mp||undefined,cd:cd||undefined,power,range:range||undefined,radius:radius||undefined,levels}))
+ const units=list.map(({name,yaw,file,stats,kit,growth,attributes})=>({
+  name,model:file?.name,yaw,stats,growth,attributes,
+  skills:kit.map(({id,name,mp,cd,power,range,radius,levels,charges})=>({id,name,charges,mp,cd:cd||undefined,power,range:range||undefined,radius:radius||undefined,levels}))
  }))
  return {units,lineup:draft.slice()}
 }
@@ -72,7 +72,7 @@ export function drawLineup({list,draft,seat,lane,query},button){
  const entry=list[draft[seat]]
  const selected=entry?'<b>'+entry.name+'</b><div class="spells">'+entry.kit.map((s,i)=>'<span><kbd>'+keys[i]+'</kbd> '+s.name+'</span>').join('')+'</div>':'<b>默认训练单位</b>'
  return '<div class="draft"><div class="row source"><label class="primary">选择本地文件<input id="files" type="file" multiple accept=".glb,.json" hidden></label>'+button('template','下载示例')+(list.length?button('export','保存阵容'):'')+'<span>仅在本页读取，刷新后清空</span></div>'+
- squad(0)+squad(1)+'<div class="row selection">'+selected+'</div>'+
+ squad(0)+squad(1)+'<div class="row selection">'+selected+button('tune','编辑属性与技能',true)+'</div>'+
  '<div class="row draftbuttons">'+button('unit-reset','清空此位')+button('fill','随机补齐空位')+button('clearall','全部重置')+'<span>'+(draft.filter(i=>i!==null).length)+'/10</span></div>'+
  '<div class="row searchbox"><input id="query" placeholder="搜索单位名称、技能名或机制 ID" autocomplete="off" maxlength="54"><span id="found"></span></div>'+
  '<div class="candidates" id="candidates"></div><div class="begin"><small>先选位置，再点下方记录。选择已上阵的记录可交换位置。</small>'+button('loadmodel','使用此阵容开局',true)+'</div></div>'

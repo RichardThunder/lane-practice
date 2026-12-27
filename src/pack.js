@@ -1,9 +1,11 @@
+import {names} from './attributes.js'
 import {lookup,initial} from './data.js'
 const cleanName=value=>typeof value==='string'&&/^[\p{L}\p{N} _·.-]{1,54}$/u.test(value)
-const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3],attackPoint:[0,1.5],projectileSpeed:[5,90]}
-const growthLimits={hp:[0,400],mana:[0,300],attack:[0,45],armor:[0,4]}
-const spellLimits={mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
-function numeric(source,limits){
+export const bonusLimits={str:[0,60],agi:[0,60],int:[0,60],strGain:[0,6],agiGain:[0,6],intGain:[0,6]}
+export const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3],attackPoint:[0,1.5],projectileSpeed:[5,90]}
+export const growthLimits={hp:[0,400],mana:[0,300],attack:[0,45],armor:[0,4]}
+export const spellLimits={mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
+export function numeric(source,limits){
  let data={}
  if(!source)return data
  for(let key of Object.keys(limits)){
@@ -14,12 +16,21 @@ function numeric(source,limits){
  }
  return data
 }
-function ability(input){
+export function training(source){
+ if(source==null)return
+ if(typeof source!=='object'||Array.isArray(source)||typeof (source.primary??'all')!=='string'||!Object.hasOwn(names,source.primary??'all'))throw Error('主属性需要选择力量、敏捷、智力或均衡')
+ return {primary:source.primary??'all',...numeric(source,bonusLimits)}
+}
+export function ability(input){
  let skill=lookup(typeof input==='string'?input:input?.id)
  if(!skill)throw Error('请使用技能配置中已支持的机制 ID')
  if(typeof input==='string')return skill
  if(input.name!=null&&!cleanName(input.name))throw Error('技能名称包含不支持的字符')
  const values=numeric(input,spellLimits)
+ if(input.charges!=null){
+  if(skill.aim==='passive'||!Number.isInteger(input.charges)||input.charges<1||input.charges>5)throw Error('主动技能可储存 1 至 5 次')
+  values.charges=input.charges
+ }
  if(skill.aim==='self'||skill.aim==='passive')delete values.range
  if(!skill.radius)delete values.radius
  if(['revive','evade','reflect'].includes(skill.id)&&values.power>50)throw Error('此类百分比技能基础值不能超过 50')
@@ -28,7 +39,9 @@ function ability(input){
   if(!Array.isArray(input.levels)||input.levels.length<1||input.levels.length>4)throw Error('levels 应包含 1 至 4 级技能参数')
   levels=input.levels.map(t=>{
    if(!t||typeof t!=='object'||Array.isArray(t))throw Error('技能等级参数格式有误')
-   const n=numeric(t,{mp:spellLimits.mp,cd:spellLimits.cd,power:spellLimits.power})
+   const n=numeric(t,spellLimits)
+   if(!skill.range)delete n.range
+   if(!skill.radius)delete n.radius
    if(['revive','evade','reflect'].includes(skill.id)&&n.power>95)throw Error('百分比技能的等级值不能超过 95')
    return n
   })
@@ -52,7 +65,7 @@ export async function parsePack(list,withMetadata){
   if(entry.skills!=null&&!Array.isArray(entry.skills))throw Error(entry.name+' 的 skills 应为数组')
   let kit=(entry.skills||initial).map(ability)
   if(kit.length!==4||new Set(kit.map(s=>s.id)).size!==4)throw Error('每个单位需要 4 种不同的技能机制')
-  return {file,name:entry.name,stats:numeric(entry.stats,statLimits),growth:numeric(entry.growth,growthLimits),kit,yaw:numeric(entry,{yaw:[-360,360]}).yaw||0}
+  return {file,name:entry.name,attributes:training(entry.attributes),stats:numeric(entry.stats,statLimits),growth:numeric(entry.growth,growthLimits),kit,yaw:numeric(entry,{yaw:[-360,360]}).yaw||0}
  })
  withMetadata?.(json||{},catalog.length)
  return catalog

@@ -1,5 +1,5 @@
 import {pt,distance,clamp} from './data.js'
-import {spellEnemy} from './spells.js'
+import {spellEnemy,skillAt} from './spells.js'
 
 export const usingTouch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
 export const touchGuide='<p><b class="title">推进兵线</b>　带领小兵拆掉同一路的三座塔、兵营和敌方核心。你在蓝方，出生点在左下。</p><p><b class="title">移动与攻击</b>　左摇杆控制走位，松手停止移动。双剑键锁定附近敌人，射程内优先攻击敌方训练单位。点地面或单位也能移动、追击和反补。按停键打断当前操作。</p><p><b class="title">施法</b>　拖动技能调整方向和距离，松手释放。拖回原位或移到取消区放弃。轻点技能后也可点战场选目标。自身技能轻点即放。点击加号升级。长按技能查看说明。</p><p><b class="title">战场</b>　双指缩放，拖动小地图查看远处，点击准星恢复跟随。选传送后点小地图上的己方建筑。加固使己方建筑暂时无敌。点击金币购买物品，点背包使用。暂停菜单可修改技能、对战阵容和难度。</p>'
@@ -84,7 +84,7 @@ export function installTouch({view,game,enable,field,action,notice,blocked,start
    }else if(fingers.size>2)fingers.get(id).tap=false
   }
   if(el.classList.contains('skill')&&!spell){
-   const i=+el.id.slice(1),s=game().me.kit[i],armed=getAim()===i
+   const i=+el.id.slice(1),s=skillAt(game().me,i),armed=getAim()===i
    spell={origin:coords(e),i,id,s,armed}
    spell.timer=setTimeout(()=>{spell.help=true;notice(s.name+' · '+s.desc)},430)
    if(s.aim!=='self'&&s.aim!=='passive')setAim(i)
