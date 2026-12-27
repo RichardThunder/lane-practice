@@ -51,13 +51,14 @@ function drawMini(g,v){
  map.lineWidth=2;map.strokeStyle='#fff';map.strokeRect(m(v.at.x)-w,m(v.at.z)-h,w*2,h*2)
 }
 export class View{
- constructor(){
+ constructor(touch=false){
+  this.touch=touch
   const renderer=this.ren=new T.WebGLRenderer({canvas:get('scene'),antialias:true,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
   this.scene=new T.Scene()
   this.scene.background=new T.Color('#193648')
   const key=this.key=new T.DirectionalLight(0xffefd6,2.28)
-  key.castShadow=true;key.shadow.mapSize.set(2048,2048)
+  key.castShadow=true;key.shadow.mapSize.setScalar(touch?1024:2048)
   Object.assign(key.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:2,far:150});key.shadow.normalBias=.045;key.shadow.bias=-.0003
   this.sky=new T.HemisphereLight(0xc6eaff,0xe2d7ac,1.65)
   this.scene.add(key,key.target,this.sky)
@@ -69,8 +70,11 @@ export class View{
  resize(){
   this.w=window.innerWidth;this.h=window.innerHeight
   const dpi=Math.min(devicePixelRatio,1.65)
-  this.ren.setPixelRatio(dpi);this.ren.setSize(this.w,this.h,false)
+  this.ren.setPixelRatio(this.touch?Math.min(1.35,dpi):dpi);this.ren.setSize(this.w,this.h,false)
   c.canvas.width=this.w*dpi;c.canvas.height=this.h*dpi;c.setTransform(dpi,0,0,dpi,0,0)
+  this.project()
+ }
+ project(){
   this.scale=(this.w<this.h?Math.min(this.h/32,this.w/24):Math.max(this.w/59,this.h/32))*this.zoom
   let x=this.w/this.scale/2,z=this.h/this.scale/2
   Object.assign(this.cam,{left:-x,right:x,top:z,bottom:-z})

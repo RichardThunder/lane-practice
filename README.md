@@ -1,10 +1,18 @@
 # 三路演练场
 
-[在线开局（仅所有者）](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
+[公开在线游玩](https://lane-practice-5v5.calm-ibis-8321.chatgpt.site/) · [下载最新单文件网页](https://github.com/RichardThunder/lane-practice/releases/latest/download/lane-practice.html) · [版本记录](https://github.com/RichardThunder/lane-practice/releases)
 
-在浏览器里进行 5v5 三路推塔练习。你操控一台训练单位，其他九个位置由电脑接管。所有模型都是通用训练用具，项目不包含商业游戏英雄、贴图或原版数据。无联机、无账号。推荐使用支持 WebGL 2 的桌面浏览器。下载版可直接双击打开。
+在浏览器里进行 5v5 三路推塔练习。你操控一台训练单位，其他九个位置由电脑接管。所有模型都是通用训练用具，项目不包含商业游戏英雄、贴图或原版数据。无联机、无账号。浏览器需支持 WebGL 2，手机和平板仅限横屏。下载版可直接双击打开。
 
 开场静止，第一次下达行动指令后开始计时。默认从中路、6 级起步。跟着兵线依次推掉同一路 3 座塔和兵营，摧毁对方核心取胜。兵线每 19 秒出发，每三波附带攻城车。
+
+## 手机与平板
+
+横屏后用左侧摇杆移动，松开停止走位。点击双剑锁定敌人，或直接点击地面、单位。拖动技能瞄准，松手施放，拖回起点取消。轻点技能后也能点选目标。长按查看说明。双指缩放战场，拖动小地图查看远处，准星键恢复跟随。点击金币进入商店，暂停菜单可配置技能、阵容、难度和自由练习。
+
+切换到竖屏会冻结对局、清除触摸指令和遮挡战场。转回横屏后恢复之前的对局或菜单。
+
+## 桌面操作
 
 | 操作 | 按键 |
 | --- | --- |

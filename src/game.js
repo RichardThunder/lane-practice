@@ -273,6 +273,27 @@ export class Match{
   for(let b of this.buildings)if(!b.team&&b.hp)buff(b,'fortified',5)
   this.note('己方建筑无敌 5 秒');this.fortifyCD=this.freeFor(this.me)?0:115;return true
  }
+ steer(dir){
+  const u=this.me
+  if(!dir||!u.hp){
+   if(u.order?.mode==='steer')u.order=null
+   return
+  }
+  if(u.order?.mode!=='steer'||u.channel||u.approach){
+   this.cancelAction(u);this.queue=[];u.recall=0;u.destination=null;u.focus=null
+  }
+  u.order={mode:'steer',dir}
+ }
+ strike(){
+  const u=this.me
+  if(!u.hp)return false
+  const enemy=v=>v.team!==u.team&&this.sees(u.team,v)&&!this.locked(v)
+  const target=this.nearest(u,u.range+1,v=>v.kit&&enemy(v))||
+   this.nearest(u,Math.max(12,u.range+2),enemy)
+  if(!target)return false
+  this.command(target,target)
+  return true
+ }
  command(p,target,mode='move',append=false){
   const u=this.me
   if(!u.hp)return
@@ -396,6 +417,7 @@ export class Match{
   if(o?.target&&(!o.target.hp||!this.sees(0,o.target)||o.target.team===0&&o.target.hp>o.target.max*.5))u.order=o=null
   if(o?.target){this.attack(u,o.target,dt);return}
   if(o?.mode==='hold')return
+  if(o?.mode==='steer'){this.walk(u,pt(u.x+o.dir.x*5,u.z+o.dir.z*5),dt);return}
   if(o?.mode==='move'){if(d(u,o.p)<.32)u.order=null;else this.walk(u,o.p,dt);return}
   let v=this.nearest(u,o?Math.max(8,u.range):u.range+.45,v=>v.team===1&&v.visible[0]&&!this.locked(v))
   if(v)this.attack(u,v,dt)

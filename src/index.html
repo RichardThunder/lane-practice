@@ -20,9 +20,20 @@
   <div class="vertical"></div>
   <div id="bag"></div>
  </div>
+ <div id="stick" class="pad"><i></i></div>
+ <button id="strike" class="pad" aria-label="普攻" data-icon="swords"></button>
+ <button id="stop" class="pad" data-do="stop" aria-label="停止">停</button>
+ <button id="abort" class="pad" data-do="abort">取消</button>
+ <div id="trainingHint" class="pad">左侧摇杆移动　·　拖动技能瞄准</div>
  <div id="actions"><button data-do="kit" class="pane"><i data-icon="book"></i>技能配置</button><button data-do="back" class="pane"><i data-icon="home"></i>回城 <kbd>B</kbd></button><button data-do="shop" id="buy"><i data-icon="coins"></i><strong id="coin">650</strong><span>商店 <kbd>P</kbd></span></button></div>
 </div>
 <div id="tip" class="pane"></div>
 <dialog id="modal" class="pane"></dialog>
+<dialog id="rotate" aria-labelledby="rotateTitle">
+ <span data-icon="crest"></span><small>三 路 演 练 场　 /　 5 v 5</small>
+ <div class="phone"><i></i></div>
+ <h1 id="rotateTitle">请将设备横过来</h1>
+ <p>仅支持横屏游玩</p><p id="rotateStatus">关闭屏幕方向锁定后旋转设备</p>
+</dialog>
 <div id="loading">正在载入三路演练场…</div>
 <script>/*GAME*/</script></body></html>

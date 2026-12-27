@@ -1,3 +1,4 @@
+import {installTouch,usingTouch,touchGuide} from './touch.js'
 import {Match,expTo,label,recipe,validRank} from './game.js'
 import {cast,cost,power,cooldown} from './spells.js'
 import {skills,keys,items,pt,pos,lanes,clamp,distance,fmt,lookup} from './data.js'
@@ -50,6 +51,21 @@ async function applyModel(){
 const $=id=>document.getElementById(id)
 let g=new Match(),view,started=false,paused='',sound=true,audio,aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
 const dlg=$('modal')
+let touch=null
+const rotation=$('rotate')
+const portrait=()=>innerHeight>=innerWidth&&(usingTouch||innerWidth<=600)
+function orient(){
+ if(portrait()){
+  if(!rotation.open){
+   buttons.clear();aim=-1;mode='move';touch?.reset();hideTip()
+   $('rotateStatus').textContent=started?'对局已暂停，转回横屏后继续':'关闭屏幕方向锁定后旋转设备'
+   rotation.showModal()
+  }
+ }else if(rotation.open){
+  rotation.close();last=performance.now()
+ }
+}
+document.documentElement.classList.toggle('touch',usingTouch)
 const slotName=['指向地点','指向方向','自身施放','单位目标','被动生效']
 const aimName=s=>slotName[['ground','line','self','unit','passive'].indexOf(s.aim)]
 const art=i=>'<i class="art" style="background-position:'+((i%4)*100/3)+'% '+(Math.floor(i/4)*100/3)+'%"></i>'
@@ -74,6 +90,11 @@ function notice(s){
 const statuses={stun:'眩晕',root:'定身',silence:'沉默',slow:'减速',mark:'破甲',taunt:'嘲讽',disarm:'缴械',poison:'中毒',speed:'加速',haste:'攻速',shield:'护盾',veil:'隐身',immune:'法术免疫',reflect:'反伤',rage:'强攻',focus:'强化'}
 function hud(){
  let u=g.me
+ if(touch){
+  $('trainingHint').hidden=started||aim!==-1
+  $('abort').hidden=aim<0
+  $('hud').classList.toggle('aiming',aim>=0)
+ }
  const castStatus=u.channel?u.channel.name+' · '+u.channel.left.toFixed(1)+' 秒':u.approach?'靠近目标 · '+u.kit[u.approach.i].name:u.recall?(u.destination?'传送':'回城')+' · '+u.recall.toFixed(1)+' 秒':''
  dom('casting',castStatus)
  $('casting').style.setProperty('--complete',100*(u.channel?1-u.channel.left/u.channel.duration:u.recall?1-u.recall/3:0)+'%')
@@ -108,6 +129,7 @@ function hud(){
  if(!u.hp)dom('dead','<b>复活倒计时　'+Math.ceil(u.dead)+' 秒</b><div class="row"><button class="primary" data-do="buyback" '+(u.buyback||u.gold<180+u.level*40?'disabled':'')+'>买活 · '+(u.buyback>0?Math.ceil(u.buyback)+' 秒':180+u.level*40+' 金')+'</button></div>')
 }
 function tip(el,e){
+ if(usingTouch)return
  let s=el?.dataset.skill?(el.classList.contains('skill')?g.me.kit.find(a=>a.id===el.dataset.skill):lookup(el.dataset.skill)):null,item=items[el?.dataset.item]
  if(!s&&!item){$('tip').style.display='none';return}
  let r=g.me.ranks[g.me.kit.indexOf(s)]||1
@@ -128,20 +150,21 @@ function restart(next){
  view.reset();$('powers').dataset.sig='';hud()
 }
 function modal(name){
+ touch?.reset()
  hideTip();buttons.clear();aim=-1;paused=name
  let u=g.me,title='',body='',scroll=dlg.scrollTop
  if(name==='pause'){
   title='对局设置'
-  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+(g.practice?menuButton('free',g.free?'无消耗 · 开':'无消耗 · 关',g.free):'')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
  }else if(name==='models'){
   title='对战阵容'
   body=drawLineup({...roster,lane:opts.lane},menuButton)
  }else if(name==='guide'){
   title='操作指南'
-  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。普攻出手之前移动或按 S 可取消攻击，出手后弹道继续飞行。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。单位目标超出射程时会自动靠近，丢失视野后停止追击。引导期间移动或施放另一技能会中断。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
+  body=usingTouch?touchGuide+menuButton('close','返回战场',true):'<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。普攻出手之前移动或按 S 可取消攻击，出手后弹道继续飞行。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。单位目标超出射程时会自动靠近，丢失视野后停止追击。引导期间移动或施放另一技能会中断。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
  }else if(name==='shop'){
   title='战场商店　·　'+Math.floor(u.gold)+' 金'
-  body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small></strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
+  body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small>'+(usingTouch?'<small>'+a.desc+'</small>':'')+'</strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
  }else if(name==='kit'){
   title='技能配置　·　'+skills.length+' 种机制'
   body='<p>先选择快捷键，再选择对应技能。选择已装备的技能可交换位置。</p>'+menuButton('models','配置对战阵容')+'<div class="row">'+kit.map((s,i)=>menuButton('choose-'+i,art(s.icon)+keys[i]+' '+s.name,kitIndex===i)).join('')+'</div><div class="row">'+menuButton('apply',started&&!g.practice?'以此配置重新开局':'应用并返回',true)+'<span id="selDesc">'+kit[kitIndex].desc+'</span></div><div class="cells">'+skills.map(s=>'<button data-do="pick-'+s.id+'" data-skill="'+s.id+'" class="cell '+(kit.some(a=>a.id===s.id)?'chosen':'')+'">'+art(s.icon)+'<strong>'+s.name+'<small>'+aimName(s)+'</small></strong></button>').join('')+'</div>'
@@ -161,6 +184,9 @@ function modal(name){
 function action(cmd){
  let [op,param]=cmd.split('-'),n=Number(param),u=g.me
  switch(op){
+ case 'stop':g.command(u,null,'hold');aim=-1;break
+ case 'abort':aim=-1;toastTime=0;break
+ case 'free':g.free=!g.free;modal('pause');break
  case 'sound':sound=!sound;break
  case 'lock':view.follow=!view.follow;break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{});break
@@ -217,14 +243,21 @@ function pointSkill(s,p,unit){
 }
 let overField=false
 function events(){
+ rotation.addEventListener('cancel',e=>e.preventDefault())
+ orient()
+ for(const type of ['keydown','click','pointerdown','wheel']){
+  document.addEventListener(type,e=>{
+   if(rotation.open||portrait()){e.preventDefault();e.stopImmediatePropagation()}
+  },true)
+ }
  document.addEventListener('input',e=>{if(e.target.id==='query'){roster.query=e.target.value;filterRoster()}})
  document.addEventListener('change',e=>{if(e.target.id==='files')loadLocal(e.target.files)})
  document.addEventListener('contextmenu',e=>e.preventDefault())
  dlg.addEventListener('cancel',e=>{e.preventDefault();close()})
  dlg.addEventListener('click',e=>{if(e.target===dlg){let b=dlg.getBoundingClientRect();if(e.clientX<b.x||e.clientY<b.y||e.clientX>b.right||e.clientY>b.bottom)close()}})
- window.addEventListener('resize',()=>view.resize())
- window.addEventListener('blur',()=>{buttons.clear();if(started&&!paused)modal('pause')})
- document.addEventListener('click',e=>{let el=e.target.closest('[data-do]');if(el){enable();beep(630,.055);action(el.dataset.do);el.blur()}})
+ window.addEventListener('resize',()=>{touch?.reset();orient();view.resize()})
+ window.addEventListener('blur',()=>{buttons.clear();touch?.reset();if(started&&!paused&&!rotation.open)modal('pause')})
+ document.addEventListener('click',e=>{let el=e.target.closest('[data-do]');if(el){if(touch&&el.classList.contains('skill'))return;enable();beep(630,.055);action(el.dataset.do);el.blur()}})
  document.addEventListener('pointermove',e=>{
   if(e.pointerType==='touch'){overField=false;hover=null;return}
   cursor=pt(e.clientX,e.clientY)
@@ -232,7 +265,7 @@ function events(){
   hover=overField&&!paused?select(e):null
   tip(e.target.closest('[data-skill],[data-item]'),e)
  })
- $('scene').addEventListener('pointerdown',e=>{
+ function field(e){
   if(paused)return
   enable();let p=view.world(e.clientX,e.clientY),u=g.me
   if(aim>=0){
@@ -244,9 +277,18 @@ function events(){
    aim=-1
   }else {started=true;let v=select(e);g.command(p,v,mode,e.shiftKey);mode='move';beep(315)}
   $('toast').style.display='none'
- })
- $('scene').addEventListener('wheel',e=>{view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.001),.72,1.65);view.resize()})
- $('mini').addEventListener('pointerdown',e=>{
+  hud()
+ }
+ if(usingTouch){
+  touch=installTouch({
+   view,game:()=>g,enable,field,action,notice,blocked:()=>!!paused||rotation.open||portrait(),
+   start:()=>{started=true},
+   setAim:i=>{aim=i;hud()},getAim:()=>aim,
+   fire:(i,p)=>{if(cast(g,g.me,i,p))started=true}
+  })
+ }else $('scene').addEventListener('pointerdown',field)
+ $('scene').addEventListener('wheel',e=>{view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.001),.72,1.65);view.project()})
+ if(!usingTouch)$('mini').addEventListener('pointerdown',e=>{
   let r=$('mini').getBoundingClientRect(),p=pt((e.clientX-r.left)/r.width*160-80,(e.clientY-r.top)/r.height*160-80)
   if(aim===10){if(e.button!==2&&g.teleport(p)){started=true;view.follow=true}aim=-1}
   else if(e.button===2){started=true;g.command(p,null,'move',e.shiftKey)}
@@ -282,6 +324,9 @@ function events(){
 let last=0,acc=0,ui=0
 function tick(now){
  let dt=Math.min(.08,(now-last)/1000);last=now
+ if(rotation.open||portrait()){
+  requestAnimationFrame(tick);return
+ }
  if(!paused){
   let x=+buttons.has('ArrowRight')-buttons.has('ArrowLeft'),z=+buttons.has('ArrowDown')-buttons.has('ArrowUp')
   if(x||z){view.follow=false;view.at=pt(clamp(view.at.x+x*dt*30,-78,78),clamp(view.at.z+z*dt*30,-78,78))}
@@ -291,7 +336,8 @@ function tick(now){
    if(g.winner!==null)modal('result')
   }
   if(overField)hover=select({clientX:cursor.x,clientY:cursor.z})
-  view.draw(g,dt,now/1000,hover,aim===10?{id:'tp'}:aim>=4?lookup('blink'):g.me.kit[aim],view.world(cursor.x,cursor.z))
+  const preview=touch?.preview()
+  view.draw(g,dt,now/1000,preview?.kind?preview:hover,aim===10?{id:'tp'}:aim>=4?lookup('blink'):g.me.kit[aim],preview??view.world(cursor.x,cursor.z))
  }
  for(let e of g.events){
   if(e.type==='note')notice(e.str)
@@ -305,6 +351,6 @@ function tick(now){
 }
 try{
  document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
- view=new View();events();hud();tick(performance.now())
+ view=new View(usingTouch);events();hud();tick(performance.now())
  $('loading').remove()
 }catch(e){$('loading').textContent='无法启动 3D 战场，请启用 WebGL 2 和浏览器硬件加速后刷新。';throw e}
