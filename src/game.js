@@ -80,15 +80,16 @@ export class Match{
  }
  spawn(first=false){
   for(let team of [0,1])for(let lane of [0,1,2]){
-   let siege=this.wave%3===2, route=routes[team][lane]
-   const bonus=!this.buildings.some(v=>v.hp&&v.team!==team&&v.lane===lane&&v.kind==='barracks')
+   const standing=this.buildings.filter(v=>v.hp&&v.team!==team&&v.kind==='barracks')
+   const elite=!standing.length, bonus=!standing.some(v=>v.lane===lane)
+   const siege=elite||this.wave%3===2, route=routes[team][lane]
    for(let j=0;j<(siege?6:5);j++){
     const start=(first?(lane===1?94.3:134):9)-Math.floor(j/2)*2.25
     let a=along(route,start),b=along(route,start+.1),z=j%2?1.18:-1.18
     a.x+=(b.z-a.z)*z*10;a.z-=(b.x-along(route,start).x)*z*10
-    let range=j>2?7.1:1.65,heavy=j===5,scale=(bonus?1.65:1)+this.wave*.037
+    let range=j>2?7.1:1.65,heavy=j===5,scale=(elite?2.4:bonus?1.65:1)+this.wave*.037
     this.add(heavy?'siege':j>2?'ranged':'melee',team,a,{lane,step:first?(lane===1?2:3):1,
-     range,atk:(heavy?72:j>2?37:28)*scale,max:(heavy?760:j>2?275:415)*scale,r:heavy?.88:.6,speed:3.7,creep:true})
+     range,atk:(heavy?72:j>2?37:28)*scale,max:(heavy?760:j>2?275:415)*scale,r:heavy?.88:.6,speed:elite?4.1:3.7,creep:true,elite})
    }
   }
   this.wave++
@@ -205,6 +206,7 @@ export class Match{
   return n
  }
  die(a,v,ally){
+  this.cancelAction(v);v.disjoint=(v.disjoint||0)+1
   if(v.kit){
    let k=v.kit.findIndex(s=>s.id==='revive')
    if(v.lifeToken||k>=0&&passive(v,'revive')&&!v.cd[k]){
@@ -223,7 +225,9 @@ export class Match{
    v.streak=0;v.deaths++;v.dead=6+v.level*.82;v.order=null;v.focus=null;v.hitters.clear();v.fx={};v.history=[]
   }else if(v.building){
    if(v.kind==='base'){this.winner=1-v.team;return}
-   this.note((v.team?'敌方':'我方')+lanes[v.lane]+label(v)+'已被摧毁')
+   if(v.kind==='barracks'&&!this.buildings.some(b=>b.hp&&b.team===v.team&&b.kind==='barracks'))
+    this.note((v.team?'我方':'敌方')+'三路兵线升级，每波附带攻城车')
+   else this.note((v.team?'敌方':'我方')+lanes[v.lane]+label(v)+'已被摧毁')
    this.teams[1-v.team].forEach(u=>this.gain(u,190,165))
   }else if(v.team===2){
    this.spawnCamps[v.camp]=this.t+(v.kind==='boss'?130:46)
@@ -246,6 +250,11 @@ export class Match{
   if(u.hp||u.buyback>0||u.gold<price)return
   u.gold-=price;u.buyback=75;this.revive(u)
  }
+ cancelAction(u){
+  u.windup=null
+  u.channel=null
+  u.approach=null
+ }
  interrupt(u){
   if(u.recall>0&&u.player)this.note(u.destination?'传送被打断':'回城被打断')
   u.destination=null;u.recall=0
@@ -255,7 +264,7 @@ export class Match{
   if(this.tp>0||!u.hp||disabled(u)||u.fx.root||u.fx.silence){this.note('暂时无法传送');return false}
   const b=this.nearest(p,6,v=>v.building&&v.team===u.team)
   if(!b){this.note('请点击己方建筑');return false}
-  u.destination=b;u.recall=3;u.order=null;u.focus=null;this.queue=[]
+  this.cancelAction(u);u.destination=b;u.recall=3;u.order=null;u.focus=null;this.queue=[]
   this.tp=this.freeFor(u)?0:48;this.emit('ring',b,b,'#72dbff',3)
   return true
  }
@@ -270,21 +279,23 @@ export class Match{
   if(target&&target.team===0&&(!target.creep||target.hp>target.max*.5))target=null
   if(target&&this.locked(target)){this.note('请先摧毁本路外层防御塔和兵营');return}
   const instruction={p:this.open(p,u.r),mode,target}
-  if(append&&(u.order||u.recall)&&u.order?.mode!=='hold'){
+  if(append&&(u.order||u.recall||u.channel||u.approach)&&u.order?.mode!=='hold'){
    if(this.queue.length>=12){this.note('指令队列已满');return}
    this.queue.push(instruction)
   }else{
+   if(!u.windup||u.windup.target!==target)this.cancelAction(u)
    this.queue=[];u.order=instruction;u.focus=null;u.recall=0;u.destination=null
   }
   this.emit('marker',target||p,p,target?'#ff8464':'#91ffc1',1.05,.55)
  }
  back(){
-  if(this.me.hp&&!disabled(this.me)){this.queue=[];this.me.destination=null;this.me.recall=3;this.me.order=null;this.me.focus=null}
+  if(this.me.hp&&!disabled(this.me)){this.cancelAction(this.me);this.queue=[];this.me.destination=null;this.me.recall=3;this.me.order=null;this.me.focus=null}
  }
- hitTarget(u,v,damage,count){
+ hitTarget(u,v,damage,count,enhanced=false){
   if(!v.hp||this.winner!==null)return
   if(u.team===v.team&&v.hp>v.max*.5)return
   if(this.random()<passive(v,'evade')/100){this.emit('text',v,v,'#fff',1,.6,'闪避');return}
+  if(enhanced&&v.team!==u.team)debuff(v,'stun',.8,u)
   let dealt=this.hurt(u,v,damage,'physical')
   if(!u.kit||v.team===u.team||structures(v)||!dealt)return
   const cleave=passive(u,'cleave'),bash=passive(u,'bash')
@@ -298,24 +309,43 @@ export class Match{
   if(delta>u.range+v.r){this.walk(u,v,dt);return}
   u.angle=Math.atan2(v.x-u.x,v.z-u.z)
   if(u.wait>0||u.fx.disarm)return
-  u.wait=u.period/(1+(u.as||0)+(u.fx.haste?.value||0))
-  u.swing=.32;delete u.fx.veil
+  if(u.windup||u.channel||u.approach)return
+  const rate=1+(u.as||0)+(u.fx.haste?.value||0)
+  const period=u.period/rate
+  const defaultPoint=u.kit?u.range>4?.23:.29:u.building?.15:.19
+  const duration=Math.min(period*.8,(u.stats?.attackPoint??defaultPoint)/rate)
+  u.windup={target:v,duration,left:duration,period}
+  if(duration===0)this.finishAttack(u,0)
+ }
+ finishAttack(u,dt){
+  const w=u.windup,v=w.target
+  if(!u.hp||!v.hp||u.fx.disarm||u.fx.stun||u.fx.taunt&&u.fx.taunt.src!==v||
+    !this.sees(u.team,v)||d(u,v)>u.range+v.r+1.1||v.team===u.team&&v.hp>v.max*.5){
+   u.windup=null;return
+  }
+  u.angle=Math.atan2(v.x-u.x,v.z-u.z)
+  w.left-=dt
+  if(w.left>1e-7)return
+  u.windup=null
+  u.wait=Math.max(0,w.period-w.duration+w.left)
+  u.swing=.25;delete u.fx.veil
+  const enhanced=!!u.fx.focus
   let damage=u.atk+(u.fx.rage?.value||0)
   if(u.kit){
    if(++u.hits%3===0)damage*=1+passive(u,'crit')/100
-   if(u.fx.focus){damage+=u.fx.focus.value;debuff(v,'stun',.8,u);delete u.fx.focus}
+   if(enhanced){damage+=u.fx.focus.value;delete u.fx.focus}
    if(v.kit&&u.team!==v.team)for(let t of this.units)if((t.creep||t.kind==='tower')&&t.team===v.team&&d(t,u)<t.range+3){t.focus=u;t.aggro=2}
   }
   let color=u.team===0?'#6deaff':u.team===1?'#ff855a':'#ffcc72'
-  if(u.range>4)this.missiles.push({u,...pos(u),target:v,speed:u.building?23:21,color,r:u.building?.4:.22,count:u.hits,damage})
-  else {this.hitTarget(u,v,damage,u.hits);this.emit('slash',u,v,color,1.5,.17)}
+  if(u.range>4)this.missiles.push({u,...pos(u),target:v,enhanced,disjoint:v.disjoint||0,speed:u.stats?.projectileSpeed??(u.building?23:21),color,r:u.building?.4:.22,count:u.hits,damage})
+  else {this.hitTarget(u,v,damage,u.hits,enhanced);this.emit('slash',u,v,color,1.5,.17)}
  }
  moveMissiles(dt){
   this.missiles=this.missiles.filter(m=>{
    let a=pos(m),step=m.speed*dt
    if(m.target){
-    if(m.target.hp<=0)return false
-    if(d(m,m.target)<=step+.45){this.hitTarget(m.u,m.target,m.damage,m.count);return false}
+    if(m.target.hp<=0||m.disjoint!==(m.target.disjoint||0))return false
+    if(d(m,m.target)<=step+.45){this.hitTarget(m.u,m.target,m.damage,m.count,m.enhanced);return false}
     Object.assign(m,towards(m,m.target,step));return true
    }
    m.x+=m.dir.x*step;m.z+=m.dir.z*step;m.remain-=step
@@ -401,11 +431,36 @@ export class Match{
     this.buy(u,id);break
    }
   }
+  if(u.channel)return
   if(u.focus?.hp&&this.sees(u.team,u.focus)&&d(u,u.focus)<14)this.attack(u,u.focus,dt)
   else this.laneMove(u,dt)
  }
  think(u,dt){
   if(u.recall&&disabled(u))this.interrupt(u)
+  if(u.windup){this.finishAttack(u,dt);return}
+  if(u.channel){
+   const ch=u.channel
+   if(disabled(u)||u.fx.silence||ch.broken?.()){
+    u.channel=null
+    if(u.player)this.note(ch.name+'已中断')
+   }else{
+    ch.left-=dt
+    ch.tick?.(ch.duration-Math.max(0,ch.left))
+    if(ch.left<=1e-7){u.channel=null;ch.release?.()}
+    return
+   }
+  }
+  if(u.approach){
+   const {i,target}=u.approach,s=u.kit[i]
+   if(!target.hp||!this.sees(u.team,target)||disabled(u)||u.fx.silence||target.fx.immune){
+    u.approach=null
+    if(u.player)this.note('目标失效，停止追击')
+   }else{
+    if(d(u,target)>s.range+target.r)this.walk(u,target,dt)
+    else {u.approach=null;cast(this,u,i,target)}
+    return
+   }
+  }
   if(u.fx.stun)return
   if(u.fx.taunt?.src.hp){this.attack(u,u.fx.taunt.src,dt);return}
   if(u.kit){

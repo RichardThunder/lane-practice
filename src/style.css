@@ -176,3 +176,6 @@ dialog.lineup{width:min(940px,96vw);padding:22px 26px!important;max-height:94dvh
  .selection{gap:4px}
  .spells{gap:6px}
 }
+#casting{position:absolute;bottom:188rem;left:50%;transform:translateX(-50%);min-width:225rem;padding:6rem 15rem 9rem;color:#fff3d7;background:linear-gradient(90deg,#0b192695,#0b1926ed 15%,#0b1926ed 85%,#0b192695);text-align:center;font-weight:600;font-size:max(12px,14rem);pointer-events:none!important}
+#casting:empty{display:none}
+#casting:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--complete);background:#82eee0;box-shadow:0 0 7px #89f4dabb}

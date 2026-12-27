@@ -30,10 +30,16 @@ export function cast(g,u,i,p,gear=null){
  const aim=pos(p||u)
  let target
  if(s.aim==='unit'){
-  target=g.nearest(aim,3.3,v=>spellEnemy(u,v)&&g.sees(u.team,v)&&dist(v,u)<=s.range+v.r)
-  if(!target)return error('请指向射程内可见的敌方单位')
+  // Clicking a specific unit must never silently retarget a nearer neighbor.
+  target=p?.kind?p:g.nearest(aim,3.3,v=>spellEnemy(u,v)&&g.sees(u.team,v))
+  if(!target||!spellEnemy(u,target)||!g.sees(u.team,target))return error('请指向可见的敌方单位')
   if(target.fx.immune)return error('目标处于法术免疫状态')
   if(['swap','pull'].includes(id)&&target.kind==='boss')return error('大型野怪不可移动')
+  if(dist(u,target)>s.range+target.r){
+   if(!u.player||u.auto||gear||u.fx.root)return error('目标超出施法距离')
+   g.cancelAction(u);u.approach={i,target};u.recall=0;u.destination=null;u.order=null;g.queue=[]
+   return true
+  }
  }
  let a=pos(u),b=bounded(towards(a,aim,s.aim==='line'?s.range:Math.min(s.range,dist(a,aim))))
  if(s.aim==='line'&&dist(a,aim)<.1)b=pt(a.x+Math.sin(u.angle)*s.range,a.z+Math.cos(u.angle)*s.range)
@@ -42,6 +48,7 @@ export function cast(g,u,i,p,gear=null){
   if(gear)u.bag[i].cd=s.cd*1.35
   else {u.cd[i]=cooldown(s,r);u.mp-=cost(s,r)}
  }
+ g.cancelAction(u)
  delete u.fx.veil
  u.recall=0;u.destination=null;u.swing=.24
  const color=icons[s.icon], n=power(s,r), dmg=n*(1+u.ap), radius=s.radius
@@ -70,15 +77,16 @@ export function cast(g,u,i,p,gear=null){
  }
  case 'spin':around(a,v=>{hit(v,dmg,'physical');tag(v,'slow',2)});g.emit('slash',u,u,color,radius,.42);break
  case 'guard':buff(u,'shield',5,dmg);buff(u,'speed',5,.24);break
- case 'storm':case 'beam':{
-  const delay=id==='storm'?.65:.44
-  if(id==='storm')g.emit('warn',b,b,color,radius,delay)
-  else g.emit('bolt',a,b,color,.07,delay)
-  g.later(delay,()=>{
-   if(id==='storm'){ring(b);g.emit('thunder',b,b,color,1,.32);around(b,v=>{tag(v,'stun',1.5);hit(v)})}
-   else {line(a,b,1);for(let v of g.units)if(spellEnemy(u,v)&&dist(v,closest(v,a,b))<radius+v.r)hit(v)}
-  });break
- }
+ case 'storm':
+  g.emit('warn',b,b,color,radius,.65)
+  g.later(.65,()=>{ring(b);g.emit('thunder',b,b,color,1,.32);around(b,v=>{tag(v,'stun',1.5);hit(v)})})
+  break
+ case 'beam':
+  u.channel={name:s.name,color,duration:.44,left:.44,end:b,release(){
+   line(a,b,1)
+   for(let v of g.units)if(spellEnemy(u,v)&&dist(v,closest(v,a,b))<radius+v.r)hit(v)
+  }}
+  break
  case 'ice':case 'silence':case 'disarm':case 'vortex':
   ring(b);around(b,v=>{
    if(id==='vortex'&&!v.fx.immune&&v.kind!=='boss')warp(v,towards(b,v,1))
@@ -86,6 +94,7 @@ export function cast(g,u,i,p,gear=null){
   });break
  case 'jump':case 'blink':case 'rush':
   line(a,b,.52);ring(a,1.7);warp(u,b)
+  if(id==='blink')u.disjoint=(u.disjoint||0)+1
   if(id==='jump'){ring(b);around(b,v=>{tag(v,'stun',1);hit(v)})}
   if(id==='rush')for(let v of g.units)if(spellEnemy(u,v)&&dist(v,closest(v,a,b))<radius+v.r)hit(v)
   break
@@ -103,7 +112,15 @@ export function cast(g,u,i,p,gear=null){
   g.emit('field',b,b,color,radius,5)
   for(let j=0;j<5;j++)g.later(.05+j,()=>{ring(b);around(b,v=>id==='burn'?hit(v):g.heal(v,dmg),id==='healzone')})
   break
- case 'drain':g.heal(u,hit(target));break
+ case 'drain':{
+  let ticks=0
+  u.channel={name:s.name,color,duration:2,left:2,end:target,
+   broken:()=>!target.hp||target.fx.immune||dist(u,target)>s.range*1.3||!g.sees(u.team,target),
+   tick(elapsed){
+    while(ticks<4&&elapsed+1e-7>=(ticks+1)*.5){ticks++;g.heal(u,hit(target,dmg/4))}
+   }}
+  break
+ }
  case 'root':case 'stun':tag(target,id,id==='root'?2.5:1.6);hit(target);break
  case 'veil':buff(u,'veil',6);break
  case 'execute':hit(target,dmg+.28*(target.max-target.hp),'pure');if(!target.hp)u.cd[i]=0;break

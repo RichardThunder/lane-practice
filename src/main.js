@@ -48,7 +48,7 @@ async function applyModel(){
 }
 
 const $=id=>document.getElementById(id)
-let g=new Match(),view,started=false,paused='',sound=true,audio,aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0,scoreSaved=false
+let g=new Match(),view,started=false,paused='',sound=true,audio,aim=-1,mode='move',kitIndex=0,kit=[...g.me.kit],opts={...g.opts},cursor=pt(innerWidth/2,innerHeight/2),hover=null,buttons=new Set(),toastTime=0
 const dlg=$('modal')
 const slotName=['指向地点','指向方向','自身施放','单位目标','被动生效']
 const aimName=s=>slotName[['ground','line','self','unit','passive'].indexOf(s.aim)]
@@ -74,6 +74,9 @@ function notice(s){
 const statuses={stun:'眩晕',root:'定身',silence:'沉默',slow:'减速',mark:'破甲',taunt:'嘲讽',disarm:'缴械',poison:'中毒',speed:'加速',haste:'攻速',shield:'护盾',veil:'隐身',immune:'法术免疫',reflect:'反伤',rage:'强攻',focus:'强化'}
 function hud(){
  let u=g.me
+ const castStatus=u.channel?u.channel.name+' · '+u.channel.left.toFixed(1)+' 秒':u.approach?'靠近目标 · '+u.kit[u.approach.i].name:u.recall?(u.destination?'传送':'回城')+' · '+u.recall.toFixed(1)+' 秒':''
+ dom('casting',castStatus)
+ $('casting').style.setProperty('--complete',100*(u.channel?1-u.channel.left/u.channel.duration:u.recall?1-u.recall/3:0)+'%')
  dom('version','v'+VERSION);dom('sound',icon(sound?'sound':'mute'))
  dom('lock',icon('lock'));$('lock').style.color=view.follow?'#f6d28d':'#8193a1'
  dom('time',fmt(g.t));dom('sun',icon(g.night?'moon':'sun'))
@@ -120,7 +123,7 @@ function close(){
  hideTip();dlg.close();paused='';buttons.clear();hud()
 }
 function restart(next){
- hideTip();dlg.close();paused='';started=false;aim=-1;mode='move';scoreSaved=false
+ hideTip();dlg.close();paused='';started=false;aim=-1;mode='move';toastTime=0
  g=next??new Match({...opts,kit});g.free=g.practice;hover=null;acc=0
  view.reset();$('powers').dataset.sig='';hud()
 }
@@ -135,7 +138,7 @@ function modal(name){
   body=drawLineup({...roster,lane:opts.lane},menuButton)
  }else if(name==='guide'){
   title='操作指南'
-  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
+  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。普攻出手之前移动或按 S 可取消攻击，出手后弹道继续飞行。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。单位目标超出射程时会自动靠近，丢失视野后停止追击。引导期间移动或施放另一技能会中断。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
  }else if(name==='shop'){
   title='战场商店　·　'+Math.floor(u.gold)+' 金'
   body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small></strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
@@ -174,12 +177,12 @@ function action(cmd){
  case 'export':saveJSON(exportPack(roster.list,roster.draft),'lineup.json');break
  case 'loadmodel':applyModel();break
  case 'template':{
-  const json={units:[{name:'训练模型',model:'unit.glb',yaw:0,stats:{hp:1120,mana:520,attack:89,speed:5.9,range:8.4,armor:6,period:1.07},growth:{hp:84,mana:36,attack:6,armor:.47},skills:[{id:'pierce',name:'穿透射击',mp:42,cd:4,power:150,range:16,levels:[{power:150},{power:180},{power:215},{power:252}]},'spin','guard','storm']}],lineup:[0,...Array(9).fill(null)],mechanisms:skills}
+  const json={units:[{name:'训练模型',model:'unit.glb',yaw:0,stats:{hp:1120,mana:520,attack:89,speed:5.9,range:8.4,armor:6,period:1.07,attackPoint:0.23,projectileSpeed:21},growth:{hp:84,mana:36,attack:6,armor:.47},skills:[{id:'pierce',name:'穿透射击',mp:42,cd:4,power:150,range:16,levels:[{power:150},{power:180},{power:215},{power:252}]},'spin','guard','storm']}],lineup:[0,...Array(9).fill(null)],mechanisms:skills}
   saveJSON(json,'units.json');break
  }
  case 'close':close();break
  case 'pick':{let k=lookup(param),i=kit.findIndex(a=>a.id===param);if(i>=0)k=kit[i];if(i>=0)kit[i]=kit[kitIndex];kit[kitIndex]=k;modal('kit');break}
- case 'apply':if(started&&!g.practice){restart();break}u.kit=[...kit];u.cd.fill(0);close();break
+ case 'apply':if(started&&!g.practice){restart();break}g.cancelAction(u);u.kit=[...kit];u.cd.fill(0);close();break
  case 'choose':kitIndex=n;modal('kit');break
  case 'buy':if(g.buy(u,n))modal('shop');break
  case 'sell':g.sell(n);modal('shop');break

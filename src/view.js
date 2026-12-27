@@ -118,7 +118,9 @@ export class View{
    obj.userData.update?.(u,dt)
    obj.position.set(u.x,.05+(u.walking?Math.abs(Math.sin(t*10))*.18:.026*Math.sin(t*3+u.id)),u.z)
    obj.rotation.y=u.building?0:u.angle+Math.sin(u.swing*10)*.3
-   obj.rotation.x=u.walking?Math.sin(t*12)*.085:0;obj.rotation.z=u.swing*.46
+   const pull=u.windup?clamp(1-u.windup.left/u.windup.duration,0,1):0
+   obj.rotation.x=u.walking?Math.sin(t*12)*.085:0
+   obj.rotation.z=u.building?0:u.swing*.46-pull*.18
   }
   for(let [u,o] of this.models)if(!active.has(u)){this.remove(o);this.models.delete(u)}
   this.ren.render(this.scene,this.cam)
@@ -142,6 +144,19 @@ export class View{
   }
   for(let u of active){
    let color=teamColors[u.team]
+   if(u.channel){
+    const ch=u.channel,[ax,ay]=this.screen(u,1.45),[bx,by]=this.screen(ch.end,1.45)
+    this.ring(u,2.2,ch.color,1.7,ch.color+'33')
+    line(c,ax,ay,bx,by,ch.color,5)
+    line(c,ax,ay,bx,by,'#ffffff',1.4)
+    const p=(t*2)%1
+    circle(c,bx+(ax-bx)*p,by+(ay-by)*p,3.2,'#ffffff',ch.color,1)
+   }
+   if(u===me&&me.approach){
+    const target=me.approach.target
+    this.ring(target,target.r+.52,'#ffb34e',2)
+    this.ring(u,u.kit[me.approach.i].range,'#87deff9c',1)
+   }
    if(u===me){
     this.ring(u,1.62,'#101a14aa',4);this.ring(u,1.62,'#adff78',2.2)
    }
@@ -200,14 +215,22 @@ export class View{
    c.fillStyle='#10191e';c.fillRect(x-1.5,y-1.5,w+3,h+(u.kit?8:3))
    c.fillStyle=u.player?'#87ec55':u.team===0?'#52cfff':u.team===1?'#ff564a':'#ffb72e'
    c.fillRect(x,y,w*u.hp/u.max,h)
+   if(u.elite){
+    c.strokeStyle='#ffdb75';c.lineWidth=1.25;c.strokeRect(x-1,y-1,w+2,h+2)
+   }
    if(!u.kit)continue
    for(let j=1;j<10;j++)line(c,x+j*w/10,y,x+j*w/10,y+h,'#14272478',1)
    c.fillStyle='#4ca5ff';c.fillRect(x,y+h+1,w*u.mp/u.mpMax,3)
    c.fillStyle='#15202d';c.fillRect(x-21,y-4,20,21);c.strokeStyle='#d7b474';c.lineWidth=1;c.strokeRect(x-21,y-4,20,21)
    c.textAlign='center';c.font='bold 13px Arial';c.fillStyle='#ffdd8b';c.fillText(u.level,x-11,y+11)
-   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?(u.destination?'传送 ':'回城 ')+u.recall.toFixed(1):u.name?u.name.slice(0,14):(u.team?'敌方':'我方')+' · 0'+u.num
+   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.channel?u.channel.name+' '+u.channel.left.toFixed(1):u.recall?(u.destination?'传送 ':'回城 ')+u.recall.toFixed(1):u.name?u.name.slice(0,14):(u.team?'敌方':'我方')+' · 0'+u.num
    c.fillStyle='#fff';c.lineWidth=3;c.strokeStyle='#101a20cb';c.strokeText(tag,x+w/2,y-7);c.fillText(tag,x+w/2,y-7)
    if(u.fx.shield){c.fillStyle='#9efff6';c.fillRect(x,y+h+5,w*Math.min(1,u.fx.shield.value/u.max),3)}
+   if(u.channel||u.windup&&u.player){
+    const action=u.channel||u.windup
+    c.fillStyle='#132026';c.fillRect(x,y+h+10,w,4)
+    c.fillStyle=action.color||'#ffda7b';c.fillRect(x,y+h+10,w*(1-action.left/action.duration),4)
+   }
    if(u.player){
     c.fillStyle='#d3ff6e';let cx=x+w/2,cy=y-23+2*Math.sin(t*4)
     c.beginPath();c.moveTo(cx,cy);c.lineTo(cx-8,cy-10);c.lineTo(cx+8,cy-10);c.fill()

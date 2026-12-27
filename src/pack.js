@@ -1,6 +1,6 @@
 import {lookup,initial} from './data.js'
 const cleanName=value=>typeof value==='string'&&/^[\p{L}\p{N} _·.-]{1,54}$/u.test(value)
-const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3]}
+const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3],attackPoint:[0,1.5],projectileSpeed:[5,90]}
 const growthLimits={hp:[0,400],mana:[0,300],attack:[0,45],armor:[0,4]}
 const spellLimits={mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
 function numeric(source,limits){

@@ -35,7 +35,7 @@ export async function actorFrom(entry){
   const clips=[/idle|stand|待机/i,/walk|run|move|行走|奔跑/i,/attack|swing|strike|攻击/i].map(re=>animations.find(c=>re.test(c.name)))
   let current
   wrapper.userData.update=(u,dt)=>{
-   const act=mixer.clipAction(clips[u.swing>.08?2:u.walking?1:0]||clips[0]||animations[0])
+   const act=mixer.clipAction(clips[u.swing>.08||u.windup||u.channel?2:u.walking?1:0]||clips[0]||animations[0])
    if(current!==act){current?.fadeOut(.12);act.reset().fadeIn(.12).play();current=act}
    mixer.update(dt)
   }
