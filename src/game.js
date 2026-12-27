@@ -98,8 +98,8 @@ export class Match{
   })
  }
  restat(u){
-  let s=u.stats||{}, melee=u.range<4,lv=u.level-6
-  Object.assign(u,{max:(s.hp||1120)+lv*84+(melee?225:0),mpMax:(s.mana||520)+lv*36,speed:s.speed||5.9,atk:(s.attack||89)+lv*6+(melee?20:0),ap:0,as:0,vamp:0,armor:(s.armor||6)+lv*.47+(melee?3:0)})
+  let s=u.stats||{}, melee=(u.stats?.range||u.range)<4,lv=u.level-6
+  Object.assign(u,{max:(s.hp||(melee?1345:1120))+lv*84,mpMax:(s.mana||520)+lv*36,speed:s.speed||5.9,atk:(s.attack||(melee?109:89))+lv*6,ap:0,as:0,vamp:0,armor:(s.armor||(melee?9:6))+lv*.47})
   if(s.range)u.range=s.range
   for(let a of u.bag)if(a)for(let [k,v] of Object.entries(items[a.id].stats))u[k==='hp'?'max':k==='mp'?'mpMax':k]+=v
   u.hp=Math.min(u.max,u.hp);u.mp=Math.min(u.mpMax,u.mp)
@@ -343,7 +343,6 @@ export class Match{
   if(u.retreat){
    if(d(home,u)>6){if(!u.recall)u.recall=3;this.player(u,dt)}
    else u.step=1
-   if(d(home,u)<6)u.step=1
    return
   }
   if(u.reeval<=0){

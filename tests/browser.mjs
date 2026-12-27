@@ -1,3 +1,4 @@
+import {glb} from './model.js'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -35,6 +36,20 @@ try{
  await page.keyboard.press('Escape')
  await page.click('[data-do=practice-1]')
  await page.click('[data-do=restart]')
+ await page.keyboard.press('Escape')
+ await page.click('[data-do=models]')
+ const cfg={units:[{model:'unit.glb',name:'导入测试',stats:{hp:1555,attack:123},skills:['jump','leech','haste','summon']}]}
+ await page.setInputFiles('#files',[{name:'unit.glb',mimeType:'model/gltf-binary',buffer:glb()},{name:'units.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(cfg))}])
+ await page.click('[data-do=unit-0]')
+ await page.click('[data-do=loadmodel]')
+ await page.waitForSelector('dialog',{state:'hidden',timeout:4000})
+ await shot('import')
+ assert.match(await page.locator('#hpNum').innerText(),/1555/)
+ assert.equal(await page.locator('#s0').getAttribute('data-skill'),'jump')
+ await page.keyboard.press('Escape')
+ await page.click('[data-do=models]')
+ await page.click('[data-do=unit-reset]')
+ await page.click('[data-do=loadmodel]')
  await page.setViewportSize({width:1280,height:720})
  await shot('small')
  await page.setViewportSize({width:844,height:390})

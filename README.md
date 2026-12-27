@@ -24,3 +24,15 @@
 安装 Node.js 22 或以上，运行 `npm ci`、`npm test` 和 `npm run build`。构建产物为 `dist/index.html`。运行 `npm start` 在本机 4781 端口预览。安装 Chrome 后可运行 `npm run smoke` 做浏览器回归。
 
 渲染使用 Three.js，见 [第三方许可](THIRD_PARTY.md)。战场、建筑和训练模型由代码构建，技能与装备图集由生成式工具制作。
+
+## 载入本地模型
+
+按 Esc 打开「本地模型」，选择 GLB 2.0 文件。每个文件最多 80 MB，贴图须内嵌。支持普通网格、骨骼和动画，优先匹配 idle、walk、run、attack 等片段。不支持外部资源、Draco 或 KTX2 压缩。按统一高度适配，使用 yaw 调整朝向。
+
+可从游戏内下载参数示例，修改后同时选择 JSON 与对应 GLB。参数表的 units 支持 1 至 200 条记录，每次选择一条用于玩家，模型在确认选用后才解析。文件不上传，刷新后清空。每个单位的四个技能选用不同的已有机制，可以改名或调整基础数值。技能效果和计算规则由引擎定义，不能在参数表中运行脚本。
+
+```json
+{"units":[{"name":"训练模型","model":"unit.glb","yaw":0,
+"stats":{"hp":1120,"mana":520,"attack":89,"range":8.4,"armor":6,"speed":5.9},
+"skills":[{"id":"pierce","power":150,"cd":4,"mp":42},"spin","guard","storm"]}]}
+```

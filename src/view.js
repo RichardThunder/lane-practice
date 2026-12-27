@@ -92,7 +92,7 @@ export class View{
   c.save();c.globalCompositeOperation='lighter';c.fillStyle=grad;c.fillRect(x-rad,y-rad,rad*2,rad*2);c.restore()
  }
  draw(g,dt,t,hover,aim,mouse){
-  let me=g.me,lead=!g.t&&me.lane===1?7:0
+  let me=g.me,lead=me.lane===1?7*Math.max(0,1-g.t/3):0
   if(this.follow){
    let a=clamp(dt*9,0,1)
    if(!g.t)a=1
@@ -112,7 +112,8 @@ export class View{
    if(sx< -140||sy< -100||sx>this.w+150||sy>this.h+250)continue
    active.add(u)
    let obj=this.models.get(u)
-   if(!obj){obj=model(u);this.scene.add(obj);this.models.set(u,obj)}
+   if(!obj){obj=u.player&&this.actor?this.actor:model(u);this.scene.add(obj);this.models.set(u,obj)}
+   obj.userData.update?.(u,dt)
    obj.position.set(u.x,.05+(u.walking?Math.abs(Math.sin(t*10))*.18:.026*Math.sin(t*3+u.id)),u.z)
    obj.rotation.y=u.building?0:u.angle+Math.sin(u.swing*10)*.3
    obj.rotation.x=u.walking?Math.sin(t*12)*.085:0;obj.rotation.z=u.swing*.46
@@ -186,7 +187,7 @@ export class View{
    c.fillStyle='#4ca5ff';c.fillRect(x,y+h+1,w*u.mp/u.mpMax,3)
    c.fillStyle='#15202d';c.fillRect(x-21,y-4,20,21);c.strokeStyle='#d7b474';c.lineWidth=1;c.strokeRect(x-21,y-4,20,21)
    c.textAlign='center';c.font='bold 13px Arial';c.fillStyle='#ffdd8b';c.fillText(u.level,x-11,y+11)
-   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?'回城 '+u.recall.toFixed(1):u.player?'我方 · 01':(u.team?'敌方':'我方')+' · 0'+u.num
+   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?'回城 '+u.recall.toFixed(1):u.player?(g.opts.unitName?.slice(0,14)||'我方 · 01'):(u.team?'敌方':'我方')+' · 0'+u.num
    c.fillStyle='#fff';c.lineWidth=3;c.strokeStyle='#101a20cb';c.strokeText(tag,x+w/2,y-7);c.fillText(tag,x+w/2,y-7)
    if(u.player){
     c.fillStyle='#d3ff6e';let cx=x+w/2,cy=y-23+2*Math.sin(t*4)
