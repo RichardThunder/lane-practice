@@ -1,6 +1,7 @@
+import {positionInfo} from './lineup.js'
 import {visibleFrom} from './sight.js'
-import {pt,pos,distance as d,bounded,towards,clamp,closest,blue,red,paths,along,towers,rocks,camps,shrines,items,lookup,defaults,slots,lanes,initial} from './data.js'
-import {passive,buff,debuff,disabled,structures,spellEnemy,cast} from './spells.js'
+import {pt,pos,distance as d,bounded,towards,clamp,closest,blue,red,paths,along,towers,rocks,camps,shrines,items,lookup,defaults,lanes,initial} from './data.js'
+import {cooldown,passive,buff,debuff,disabled,structures,spellEnemy,cast} from './spells.js'
 
 export const bases=[blue,red]
 const routes=[paths,paths.map(p=>[...p].reverse())]
@@ -11,7 +12,7 @@ const mobile=u=>!fort(u)&&u.hp>0
 export const config={lane:1,difficulty:1,practice:false,kit:initial,speed:1}
 export const expTo=u=>220+u.level*46
 export const validRank=(u,i)=>u.points>0&&u.ranks[i]<(i===3?3:4)&&u.level>=(i===3?6+u.ranks[i]*4:u.ranks[i]*2+1)
-export const label=u=>u.player?'训练单位':u.kind==='bot'?'对战单位 '+u.num:({base:'核心',tower:'防御塔',barracks:'兵营',boss:'远古巨兽',wild:'野怪',melee:'近战兵',ranged:'远程兵',siege:'攻城车',mine:'地雷',ward:'侦察守卫',clone:'镜像',summon:'召唤物',totem:'炮台'})[u.kind]
+export const label=u=>u.name?u.name:u.player?'训练单位':u.kind==='bot'?'对战单位 '+u.num:({base:'核心',tower:'防御塔',barracks:'兵营',boss:'远古巨兽',wild:'野怪',melee:'近战兵',ranged:'远程兵',siege:'攻城车',mine:'地雷',ward:'侦察守卫',clone:'镜像',summon:'召唤物',totem:'炮台'})[u.kind]
 export function recipe(u,item){
  let used=[],price=item.cost
  for(let id of item.recipe){
@@ -35,15 +36,16 @@ export class Match{
     this.add('barracks',team,along(path,11),{building:true,max:1520,lane,r:1.65,armor:6,atk:0})
     towers[lane].forEach((s,tier)=>this.add('tower',team,along(path,s),{lane,tier,building:true,max:1850+(2-tier)*350,r:1.6,range:11,atk:126+(2-tier)*14,period:1.08,armor:7}))
    }
-   const slot=slots.indexOf(this.opts.lane)
    for(let i=0;i<5;i++){
-    let player=i===0&&team===0, style=i===0?slot:i===slot?0:i
-    let lane=slots[style], s=direction[team], path=routes[team][lane]
+    const seat=team*5+i, player=seat===0, entry=this.opts.lineup?.[seat]
+    const {style,lane}=positionInfo(seat,this.opts.lane)
+    const s=direction[team],path=routes[team][lane]
     let start=lane===1?pt(-8*s,4.8*s):along(path,114+(style>=3?6:0))
-    const kit=(player?this.opts.kit:defaults[style]).map(k=>typeof k==='string'?lookup(k):k)
-    let u=this.add('bot',team,start,{player,style,lane,num:i+1,r:1.02,max:1070,mp:520,mpMax:520,level:6,xp:0,points:0,kit,ranks:[2,2,1,1],cd:zero(),order:null,
+    const picks=player?(options.kit??entry?.kit??initial):(entry?.kit??defaults[style])
+    const kit=picks.map(k=>typeof k==='string'?lookup(k):k)
+    let u=this.add('bot',team,start,{player,seat,name:entry?.name,growth:entry?.growth,style,lane,num:i+1,r:1.02,max:1070,mp:520,mpMax:520,level:6,xp:0,points:0,kit,ranks:[2,2,1,1],cd:zero(),order:null,
     kills:0,deaths:0,assists:0,last:0,denies:0,damage:0,history:[],streak:0,gold:650,bag:[{id:0,cd:0},{id:1,cd:0},null,null,null,null],
-    recall:0,buyback:0,dead:0,reeval:0,retreat:false,auto:!player,hitters:new Map(),hits:0,period:1.07,range:style===1||style===3?2.4:8.4,step:lane===1?2:1,stats:player?this.opts.stats:null})
+    recall:0,buyback:0,dead:0,reeval:0,retreat:false,auto:!player,hitters:new Map(),hits:0,period:1.07,range:style===1||style===3?2.4:8.4,step:lane===1?2:1,stats:entry?.stats??(player?this.opts.stats:null)})
     if(player)this.me=u
     this.teams[team].push(u);this.restat(u);u.hp=u.max;u.mp=u.mpMax
    }
@@ -99,8 +101,8 @@ export class Match{
   })
  }
  restat(u){
-  let s=u.stats||{}, melee=(u.stats?.range||u.range)<4,lv=u.level-6
-  Object.assign(u,{max:(s.hp||(melee?1345:1120))+lv*84,mpMax:(s.mana||520)+lv*36,speed:s.speed||5.9,atk:(s.attack||(melee?109:89))+lv*6,ap:0,as:0,vamp:0,armor:(s.armor||(melee?9:6))+lv*.47})
+  let s=u.stats||{},rates=u.growth||{}, melee=(u.stats?.range||u.range)<4,lv=u.level-6
+  Object.assign(u,{max:(s.hp||(melee?1345:1120))+lv*(rates.hp??84),mpMax:(s.mana||520)+lv*(rates.mana??36),period:s.period??1.07,speed:s.speed||5.9,atk:(s.attack||(melee?109:89))+lv*(rates.attack??6),ap:0,as:0,vamp:0,armor:(s.armor||(melee?9:6))+lv*(rates.armor??.47)})
   if(s.range)u.range=s.range
   for(let a of u.bag)if(a)for(let [k,v] of Object.entries(items[a.id].stats))u[k==='hp'?'max':k==='mp'?'mpMax':k]+=v
   u.hp=Math.min(u.max,u.hp);u.mp=Math.min(u.mpMax,u.mp)
@@ -207,7 +209,7 @@ export class Match{
    let k=v.kit.findIndex(s=>s.id==='revive')
    if(v.lifeToken||k>=0&&passive(v,'revive')&&!v.cd[k]){
     v.hp=v.max*(v.lifeToken?.65:passive(v,'revive')/100)
-    if(v.lifeToken)v.lifeToken=false;else v.cd[k]=90
+    if(v.lifeToken)v.lifeToken=false;else v.cd[k]=cooldown(v.kit[k],v.ranks[k])
     v.fx={};buff(v,'immune',2);this.emit('ring',v,v,'#ffe179',4);return
    }
    if(v.player)this.queue=[]
@@ -217,7 +219,7 @@ export class Match{
     this.gain(credit,380,240+Math.min(v.streak*45,430));credit.kills++;credit.streak++
     for(let [u,t] of v.hitters)if(u!==credit&&this.t-t<9){u.assists++;this.gain(u,200,105)}
    }
-   this.note((v.team?'敌方':'我方')+' '+v.num+' 号被击败')
+   this.note((v.team?'敌方':'我方')+' '+(v.name||v.num+' 号')+'被击败')
    v.streak=0;v.deaths++;v.dead=6+v.level*.82;v.order=null;v.focus=null;v.hitters.clear();v.fx={};v.history=[]
   }else if(v.building){
    if(v.kind==='base'){this.winner=1-v.team;return}

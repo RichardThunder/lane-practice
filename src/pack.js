@@ -1,6 +1,7 @@
 import {lookup,initial} from './data.js'
 const cleanName=value=>typeof value==='string'&&/^[\p{L}\p{N} _·.-]{1,54}$/u.test(value)
-const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650]}
+const statLimits={hp:[100,10000],mana:[50,5000],speed:[1,12],range:[1.5,20],armor:[1,40],attack:[5,650],period:[.35,3]}
+const growthLimits={hp:[0,400],mana:[0,300],attack:[0,45],armor:[0,4]}
 const spellLimits={mp:[0,1000],cd:[.2,180],range:[1,40],radius:[.1,15],power:[0,2000]}
 function numeric(source,limits){
  let data={}
@@ -22,25 +23,38 @@ function ability(input){
  if(skill.aim==='self'||skill.aim==='passive')delete values.range
  if(!skill.radius)delete values.radius
  if(['revive','evade','reflect'].includes(skill.id)&&values.power>50)throw Error('此类百分比技能基础值不能超过 50')
- return {...skill,...values,name:input.name||skill.name}
+ let levels
+ if(input.levels!=null){
+  if(!Array.isArray(input.levels)||input.levels.length<1||input.levels.length>4)throw Error('levels 应包含 1 至 4 级技能参数')
+  levels=input.levels.map(t=>{
+   if(!t||typeof t!=='object'||Array.isArray(t))throw Error('技能等级参数格式有误')
+   const n=numeric(t,{mp:spellLimits.mp,cd:spellLimits.cd,power:spellLimits.power})
+   if(['revive','evade','reflect'].includes(skill.id)&&n.power>95)throw Error('百分比技能的等级值不能超过 95')
+   return n
+  })
+ }
+ return {...skill,...values,name:input.name||skill.name,levels}
 }
-export async function parsePack(list){
+export async function parsePack(list,withMetadata){
  let files=Array.from(list),manifest=files.filter(f=>f.name.toLowerCase().endsWith('.json'))
  if(manifest.length>1)throw Error('请仅选一份 JSON 参数表')
  if(manifest[0]?.size>1024*1024)throw Error('参数表须小于 1 MB')
  let models=files.filter(f=>f.name.toLowerCase().endsWith('.glb'))
- if(!models.length)throw Error('请选择自带贴图的 GLB 模型')
- let data=manifest.length?JSON.parse(await manifest[0].text()).units:models.map((file,i)=>({name:cleanName(file.name.slice(0,-4))?file.name.slice(0,-4):'训练模型 '+(i+1),model:file.name}))
+ if(new Set(models.map(m=>m.name)).size!==models.length)throw Error('模型文件名重复，无法对应参数')
+ const json=manifest.length?JSON.parse(await manifest[0].text()):null
+ let data=manifest.length?json?.units:models.map((file,i)=>({name:cleanName(file.name.slice(0,-4))?file.name.slice(0,-4):'训练模型 '+(i+1),model:file.name}))
  if(!Array.isArray(data)||!data.length||data.length>200)throw Error('units 应含有 1 至 200 条记录')
  let catalog=data.map((entry,i)=>{
   if(!entry||!cleanName(entry.name))throw Error('第 '+(i+1)+' 个单位名称无效')
   let file=models.find(m=>m.name===entry.model)
-  if(!file)throw Error(entry.name+' 缺少配套模型')
-  if(file.size>80*1024*1024)throw Error('每个 GLB 模型须小于 80 MB')
+  if(entry.model!=null&&!file)throw Error(entry.name+' 缺少配套模型')
+  if(file?.size>80*1024*1024)throw Error('每个 GLB 模型须小于 80 MB')
+  if(entry.skills!=null&&!Array.isArray(entry.skills))throw Error(entry.name+' 的 skills 应为数组')
   let kit=(entry.skills||initial).map(ability)
   if(kit.length!==4||new Set(kit.map(s=>s.id)).size!==4)throw Error('每个单位需要 4 种不同的技能机制')
-  return {file,name:entry.name,stats:numeric(entry.stats,statLimits),kit,yaw:numeric(entry,{yaw:[-360,360]}).yaw||0}
+  return {file,name:entry.name,stats:numeric(entry.stats,statLimits),growth:numeric(entry.growth,growthLimits),kit,yaw:numeric(entry,{yaw:[-360,360]}).yaw||0}
  })
+ withMetadata?.(json||{},catalog.length)
  return catalog
 }
 export function validateGLB(buffer){

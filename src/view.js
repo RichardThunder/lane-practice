@@ -114,7 +114,7 @@ export class View{
    if(sx< -140||sy< -100||sx>this.w+150||sy>this.h+250)continue
    active.add(u)
    let obj=this.models.get(u)
-   if(!obj){obj=u.player&&this.actor?this.actor:model(u);this.scene.add(obj);this.models.set(u,obj)}
+   if(!obj){obj=this.actors?.[u.seat]??model(u);this.scene.add(obj);this.models.set(u,obj)}
    obj.userData.update?.(u,dt)
    obj.position.set(u.x,.05+(u.walking?Math.abs(Math.sin(t*10))*.18:.026*Math.sin(t*3+u.id)),u.z)
    obj.rotation.y=u.building?0:u.angle+Math.sin(u.swing*10)*.3
@@ -205,7 +205,7 @@ export class View{
    c.fillStyle='#4ca5ff';c.fillRect(x,y+h+1,w*u.mp/u.mpMax,3)
    c.fillStyle='#15202d';c.fillRect(x-21,y-4,20,21);c.strokeStyle='#d7b474';c.lineWidth=1;c.strokeRect(x-21,y-4,20,21)
    c.textAlign='center';c.font='bold 13px Arial';c.fillStyle='#ffdd8b';c.fillText(u.level,x-11,y+11)
-   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?(u.destination?'传送 ':'回城 ')+u.recall.toFixed(1):u.player?(g.opts.unitName?.slice(0,14)||'我方 · 01'):(u.team?'敌方':'我方')+' · 0'+u.num
+   let tag=u.fx.stun?'眩晕':u.fx.root?'定身':u.fx.silence?'沉默':u.fx.veil?'隐身':u.fx.disarm?'缴械':u.fx.taunt?'嘲讽':u.recall?(u.destination?'传送 ':'回城 ')+u.recall.toFixed(1):u.name?u.name.slice(0,14):(u.team?'敌方':'我方')+' · 0'+u.num
    c.fillStyle='#fff';c.lineWidth=3;c.strokeStyle='#101a20cb';c.strokeText(tag,x+w/2,y-7);c.fillText(tag,x+w/2,y-7)
    if(u.fx.shield){c.fillStyle='#9efff6';c.fillRect(x,y+h+5,w*Math.min(1,u.fx.shield.value/u.max),3)}
    if(u.player){

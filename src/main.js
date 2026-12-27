@@ -3,28 +3,48 @@ import {cast,cost,power,cooldown} from './spells.js'
 import {skills,keys,items,pt,pos,lanes,clamp,distance,fmt,lookup} from './data.js'
 import {View} from './view.js'
 import {icon} from './icons.js'
-import {parsePack} from './pack.js'
+import {vacant,assign,fillEmpty,readLineup,exportPack,prepareLineup,drawLineup,drawCatalog} from './lineup.js'
 import {actorFrom,disposeActor} from './actor.js'
-let catalog=[],selected=-1,loadId=0
+const roster={list:[],draft:vacant(),seat:0,query:''}
+let loadId=0,loading=false
+function saveJSON(json,name){
+ const a=document.createElement('a')
+ a.download=name;a.href=URL.createObjectURL(new Blob([JSON.stringify(json,null,2)],{type:'application/json'}))
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function filterRoster(){
+ const result=drawCatalog(roster)
+ $('candidates').innerHTML=result.html
+ $('found').textContent=result.count+' / '+roster.list.length
+}
 async function loadLocal(list){
  const id=++loadId
  try{
-  const next=await parsePack(list)
-  if(loadId!==id)return
-  catalog=next;selected=-1;modal('models')
- }catch(e){if($('message'))$('message').textContent='无法导入 · '+e.message.slice(0,160)}
+  const next=await readLineup(list)
+  if(loadId!==id||paused!=='models')return
+  Object.assign(roster,next,{seat:0,query:''})
+  modal('models')
+ }catch(e){if(id===loadId)notice('无法导入 · '+e.message.slice(0,160))}
 }
 async function applyModel(){
- const id=++loadId,entry=catalog[selected]
- if($('message'))$('message').textContent='载入中…'
+ if(loading)return
+ const id=++loadId
+ loading=true
+ const current=()=>id===loadId&&paused==='models'
+ dlg.querySelectorAll('.draft button, .draft input').forEach(el=>el.disabled=true)
  try{
-  const next=entry?await actorFrom(entry):null
-  if(id!==loadId||paused!=='models'){disposeActor(next);return}
-  view.reset();disposeActor(view.actor);view.actor=next
-  opts.unitName=entry?.name;opts.stats=entry?.stats
-  kit=entry?[...entry.kit]:['pierce','spin','guard','storm'].map(lookup)
-  restart()
- }catch(e){if($('message'))$('message').textContent='模型载入失败 · '+e.message.slice(0,160)}
+  const {lineup,actors}=await prepareLineup(roster.list,roster.draft,actorFrom,disposeActor,current,(k,n,name)=>notice('正在载入 '+k+' / '+n+' · '+name))
+  if(!current()){actors.forEach(disposeActor);return}
+  const nextKit=lineup[0]?[...lineup[0].kit]:['pierce','spin','guard','storm'].map(lookup)
+  const next=new Match({...opts,lineup,kit:nextKit})
+  view.reset();view.actors?.forEach(disposeActor);view.actors=actors
+  opts.lineup=lineup;kit=nextKit
+  restart(next)
+ }catch(e){if(current())notice('未更换阵容 · '+e.message.slice(0,160))}
+ finally{
+  loading=false
+  if(current())dlg.querySelectorAll('.draft button, .draft input').forEach(el=>el.disabled=false)
+ }
 }
 
 const $=id=>document.getElementById(id)
@@ -99,9 +119,9 @@ function close(){
  if(g.winner!==null)return
  hideTip();dlg.close();paused='';buttons.clear();hud()
 }
-function restart(){
+function restart(next){
  hideTip();dlg.close();paused='';started=false;aim=-1;mode='move';scoreSaved=false
- g=new Match({...opts,kit});g.free=g.practice
+ g=next??new Match({...opts,kit});g.free=g.practice;hover=null;acc=0
  view.reset();$('powers').dataset.sig='';hud()
 }
 function modal(name){
@@ -109,25 +129,29 @@ function modal(name){
  let u=g.me,title='',body='',scroll=dlg.scrollTop
  if(name==='pause'){
   title='对局设置'
-  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('kit','技能配置')+menuButton('models','本地模型')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
+  body='<div class="row">'+menuButton('close','继续对局',true)+menuButton('guide','操作指南')+menuButton('kit','技能配置')+menuButton('models','对战阵容')+menuButton('board','对局战绩')+menuButton('full','全屏切换')+'</div><div class="row">游戏速度　'+[.5,1,1.5,2].map(n=>menuButton('speed-'+n,n+' ×',g.opts.speed===n)).join('')+'</div><hr><p>下列设置在开始新对局后生效</p><div class="row">对局模式　'+['5v5 人机对战','自由练习'].map((n,i)=>menuButton('practice-'+i,n,opts.practice===!!i)).join('')+'</div><div class="row">起始分路　'+lanes.map((n,i)=>menuButton('lane-'+i,n,opts.lane===i)).join('')+'</div><div class="row">电脑难度　'+['入门','标准','挑战'].map((n,i)=>menuButton('difficulty-'+i,n,opts.difficulty===i)).join('')+'</div><button class="primary" data-do="restart">开始新对局</button>'
  }else if(name==='models'){
-  title='本地模型与参数'
-  let entry=catalog[selected]
-  body='<p>选择一个或多个自带贴图的 GLB 2.0 模型，可同时选择一份 JSON 参数表。仅在本页读取，刷新后清空。单个模型上限 80 MB。</p><div class="row"><label class="pick">选择本地文件<input id="files" type="file" multiple accept=".glb,.json" hidden></label>'+menuButton('template','下载参数示例')+menuButton('unit-reset','默认训练模型',selected===-1)+'</div><p>已载入 '+catalog.length+' 条记录 · 当前选择 '+(entry?.name||'默认训练模型')+'</p>'+(entry?'<div class="row">'+entry.kit.map(s=>'<span class="pick">'+s.name+'</span>').join('')+'</div>':'')+menuButton('loadmodel','使用所选模型重新开局',true)+'<div class="row">'+catalog.map((e,i)=>menuButton('unit-'+i,e.name,selected===i)).join('')+'</div>'
+  title='对战阵容'
+  body=drawLineup({...roster,lane:opts.lane},menuButton)
  }else if(name==='guide'){
   title='操作指南'
-  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。所有参战者使用训练模型。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
+  body='<p><b class="title">胜利条件</b>　带领兵线依次攻下同一路的三座塔和兵营，再摧毁敌方核心。兵营失守后，对方该路兵线将会强化。蓝方从左下向右上推进。</p><p><b class="title">移动与攻击</b>　右键或轻点地面移动，点击目标追击。按 A 后点地面沿途攻击，S 停止，Shift 可追加最多 12 条指令，B 回城。T 后点击战场或小地图上的我方建筑，3 秒后传送，受伤会中断。G 为己方建筑提供 5 秒无敌。攻击半血以下的己方小兵可反补。安全区会快速恢复生命和法力。</p><p><b class="title">技能与装备</b>　鼠标指向战场，Q W E R 快速施法。也可点图标再点目标。升级点击 + 或 Ctrl 加技能键。P 购物，数字 1 至 6 使用物品。配件会自动抵扣价格。守卫可侦测隐身。</p><p><b class="title">视野与地图</b>　滚轮缩放，方向键自由看图，空格跟随。小地图左键看图，右键移动。昼夜影响视野，山岩阻挡视线。河道符文可拾取，击败北侧巨兽获得一次原地复活。</p><p><b class="title">对局</b>　Esc 暂停设置，Tab 查看战绩。自由练习中 F 切换无消耗。在「对战阵容」中可为双方十个位置载入本地配置。仅本机与电脑对战。</p>'+menuButton('close','返回战场',true)
  }else if(name==='shop'){
   title='战场商店　·　'+Math.floor(u.gold)+' 金'
   body='<p>点击物品直接购买。下方价格已扣除背包中可用的合成配件。</p><div class="cells">'+items.map(a=>'<button class="cell" data-item="'+a.id+'" data-do="buy-'+a.id+'">'+art(a.icon)+'<strong>'+a.name+'<small>'+recipe(u,a).price+' 金</small></strong></button>').join('')+'</div><p>点击下方已有装备可按原价的 60% 出售</p><div class="row">'+u.bag.map((a,i)=>a?'<button class="pick" data-item="'+a.id+'" data-do="sell-'+i+'">'+art(items[a.id].icon)+'+'+Math.floor(items[a.id].cost*.6)+'</button>':'').join('')+'</div>'
  }else if(name==='kit'){
   title='技能配置　·　'+skills.length+' 种机制'
-  body='<p>先选择快捷键，再选择对应技能。选择已装备的技能可交换位置。</p>'+menuButton('models','载入本地模型')+'<div class="row">'+kit.map((s,i)=>menuButton('choose-'+i,art(s.icon)+keys[i]+' '+s.name,kitIndex===i)).join('')+'</div><div class="row">'+menuButton('apply',started&&!g.practice?'以此配置重新开局':'应用并返回',true)+'<span id="selDesc">'+kit[kitIndex].desc+'</span></div><div class="cells">'+skills.map(s=>'<button data-do="pick-'+s.id+'" data-skill="'+s.id+'" class="cell '+(kit.some(a=>a.id===s.id)?'chosen':'')+'">'+art(s.icon)+'<strong>'+s.name+'<small>'+aimName(s)+'</small></strong></button>').join('')+'</div>'
+  body='<p>先选择快捷键，再选择对应技能。选择已装备的技能可交换位置。</p>'+menuButton('models','配置对战阵容')+'<div class="row">'+kit.map((s,i)=>menuButton('choose-'+i,art(s.icon)+keys[i]+' '+s.name,kitIndex===i)).join('')+'</div><div class="row">'+menuButton('apply',started&&!g.practice?'以此配置重新开局':'应用并返回',true)+'<span id="selDesc">'+kit[kitIndex].desc+'</span></div><div class="cells">'+skills.map(s=>'<button data-do="pick-'+s.id+'" data-skill="'+s.id+'" class="cell '+(kit.some(a=>a.id===s.id)?'chosen':'')+'">'+art(s.icon)+'<strong>'+s.name+'<small>'+aimName(s)+'</small></strong></button>').join('')+'</div>'
  }else{
   title=name==='result'?(g.winner?'对局失败':'对局胜利')+'　·　'+fmt(g.t):'对局战绩'
-  body='<table><tr><th>单位</th><th>分路</th><th>等级</th><th>击杀 / 死亡 / 助攻</th><th>正补 / 反补</th><th>伤害</th><th>金币</th></tr>'+g.bots.map(v=>'<tr><td style="color:'+(v.player?'#ffda8c':v.team?'#ff8878':'#69dcff')+'">'+(v.player?'我方 · 01':(v.team?'敌方':'我方')+' · 0'+v.num)+'</td><td>'+lanes[v.lane]+'</td><td>'+v.level+'</td><td>'+v.kills+' / '+v.deaths+' / '+v.assists+'</td><td>'+v.last+' / '+v.denies+'</td><td>'+Math.round(v.damage)+'</td><td>'+Math.floor(v.gold)+'</td></tr>').join('')+'</table><div class="row">'+(g.winner!==null?menuButton('restart','再来一局',true):menuButton('close','继续对局',true))+'</div>'
+  body='<table><tr><th>单位</th><th>分路</th><th>等级</th><th>击杀 / 死亡 / 助攻</th><th>正补 / 反补</th><th>伤害</th><th>金币</th></tr>'+g.bots.map(v=>'<tr><td style="color:'+(v.player?'#ffda8c':v.team?'#ff8878':'#69dcff')+'">'+(v.team?'敌方':'我方')+' · 0'+v.num+(v.name?'　'+v.name:'')+'</td><td>'+lanes[v.lane]+'</td><td>'+v.level+'</td><td>'+v.kills+' / '+v.deaths+' / '+v.assists+'</td><td>'+v.last+' / '+v.denies+'</td><td>'+Math.round(v.damage)+'</td><td>'+Math.floor(v.gold)+'</td></tr>').join('')+'</table><div class="row">'+(g.winner!==null?menuButton('restart','再来一局',true):menuButton('close','继续对局',true))+'</div>'
  }
  dlg.innerHTML='<h2>'+title+(name==='result'?'':'<button data-do="close" aria-label="关闭">×</button>')+'</h2>'+body+'<div class="title" id="message"></div>'
+ dlg.classList.toggle('lineup',name==='models')
+ if(name==='models'){
+  $('query').value=roster.query
+  filterRoster()
+ }
  if(!dlg.open)dlg.showModal()
  dlg.scrollTop=(name==='kit'||name==='shop')?scroll:0
 }
@@ -138,11 +162,20 @@ function action(cmd){
  case 'lock':view.follow=!view.follow;break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{});break
  case 'models':case 'pause':case 'board':case 'kit':case 'shop':case 'guide':modal(op);break
- case 'unit':selected=param==='reset'?-1:n;loadId++;modal('models');break
+ case 'seat':roster.seat=n;modal('models');break
+ case 'unit':{
+  const scroll=$('candidates').scrollTop
+  roster.draft=assign(roster.draft,roster.seat,param==='reset'?null:n)
+  modal('models');$('candidates').scrollTop=scroll
+  break
+ }
+ case 'fill':roster.draft=fillEmpty(roster.draft,roster.list.length);modal('models');break
+ case 'clearall':roster.draft=vacant();modal('models');break
+ case 'export':saveJSON(exportPack(roster.list,roster.draft),'lineup.json');break
  case 'loadmodel':applyModel();break
  case 'template':{
-  const json={units:[{name:'训练模型',model:'unit.glb',yaw:0,stats:{hp:1120,mana:520,attack:89,speed:5.9,range:8.4,armor:6},skills:[{id:'pierce',name:'穿透射击',mp:42,cd:4,power:150,range:16},'spin','guard','storm']}],mechanisms:skills}
-  let a=document.createElement('a');a.download='units.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(json,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break
+  const json={units:[{name:'训练模型',model:'unit.glb',yaw:0,stats:{hp:1120,mana:520,attack:89,speed:5.9,range:8.4,armor:6,period:1.07},growth:{hp:84,mana:36,attack:6,armor:.47},skills:[{id:'pierce',name:'穿透射击',mp:42,cd:4,power:150,range:16,levels:[{power:150},{power:180},{power:215},{power:252}]},'spin','guard','storm']}],lineup:[0,...Array(9).fill(null)],mechanisms:skills}
+  saveJSON(json,'units.json');break
  }
  case 'close':close();break
  case 'pick':{let k=lookup(param),i=kit.findIndex(a=>a.id===param);if(i>=0)k=kit[i];if(i>=0)kit[i]=kit[kitIndex];kit[kitIndex]=k;modal('kit');break}
@@ -181,6 +214,7 @@ function pointSkill(s,p,unit){
 }
 let overField=false
 function events(){
+ document.addEventListener('input',e=>{if(e.target.id==='query'){roster.query=e.target.value;filterRoster()}})
  document.addEventListener('change',e=>{if(e.target.id==='files')loadLocal(e.target.files)})
  document.addEventListener('contextmenu',e=>e.preventDefault())
  dlg.addEventListener('cancel',e=>{e.preventDefault();close()})
@@ -218,7 +252,8 @@ function events(){
  window.addEventListener('keyup',e=>buttons.delete(e.key))
  window.addEventListener('keydown',e=>{
   let k=e.key.toUpperCase()
-  if(['TAB',' ','ESCAPE'].includes(k))e.preventDefault()
+  if(e.target?.tagName==='INPUT'&&k!=='ESCAPE')return
+  if((!paused&&['TAB',' '].includes(k))||k==='ESCAPE')e.preventDefault()
   if(e.repeat||e.metaKey||e.altKey)return
   enable()
   if(paused){if(k==='ESCAPE'||k==='P'&&paused==='shop'||k==='TAB'&&paused==='board')close();return}

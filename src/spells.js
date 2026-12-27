@@ -1,7 +1,7 @@
 import {distance as dist,pos,pt,towards,bounded,closest,icons,lookup,clamp} from './data.js'
-export const power=(s,level)=>Math.round(s.power*(1+.22*(level-1)))
-export const cost=(s,level)=>Math.round(s.mp*(1+.08*(level-1)))
-export const cooldown=(s,level)=>s.cd*(1-.055*(level-1))
+export const power=(s,level)=>s.levels?.[level-1]?.power??Math.round(s.power*(1+.22*(level-1)))
+export const cost=(s,level)=>s.levels?.[level-1]?.mp??Math.round(s.mp*(1+.08*(level-1)))
+export const cooldown=(s,level)=>s.levels?.[level-1]?.cd??s.cd*(1-.055*(level-1))
 export const passive=(u,id)=>{
  const i=u.kit?.findIndex(s=>s.id===id)??-1
  return i<0||!u.ranks[i]?0:power(u.kit[i],u.ranks[i])
@@ -43,7 +43,7 @@ export function cast(g,u,i,p,gear=null){
   else {u.cd[i]=cooldown(s,r);u.mp-=cost(s,r)}
  }
  delete u.fx.veil
- u.recall=0;u.swing=.24
+ u.recall=0;u.destination=null;u.swing=.24
  const color=icons[s.icon], n=power(s,r), dmg=n*(1+u.ap), radius=s.radius
  const around=(center,fn,ally=false,rad=radius)=>{
   for(const v of [...g.units]){
